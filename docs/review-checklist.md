@@ -496,6 +496,7 @@ await expect(name).toHaveAttribute('aria-invalid', 'true')
 // 良い: 前の誤りの説明を控え、今回の応答で説明が変わったことを確かめる(admin-cocktail-edit.spec.ts の TC-127-28)
 await expect(name).not.toHaveAccessibleDescription(requiredMessage)
 // 「必須の文ではない」だけだと、256 文字を受け入れて誤りを消した実装でも通りうるので、長さの誤りの文が出ていることも肯定形で確かめる
+await expect(name).toHaveAccessibleDescription(lengthMessage)
 // (この TC は aria-invalid が true のままであることも合わせて見ている)
 ```
 
