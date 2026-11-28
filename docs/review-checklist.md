@@ -462,7 +462,7 @@ grep 'Running \[Callback\]' <そのファイル> | tail -n 30 | grep -v -e DONE 
 - 書いた手順は、プレースホルダーだけを置き換えて、まっさらなシェルで 1 度流す(流せない本番の手順は、ステージングで)
 
 ```bash
-# 悪い: `[--storage-dir ...]` の角括弧が、置き換えずに貼られるとそのまま引数になる(#787 の指摘。いま docs/cutover.md の手順 7 に同じ形が残っている)
+# 悪い: `[--storage-dir ...]` の角括弧が、置き換えずに貼られるとそのまま引数になる(#787 の指摘。いま docs/cutover.md の手順 2 に同じ形が残っている。#843)
 bash ~/cocktail-ops/backup/daily-backup.sh <旧アプリの .env> [--storage-dir <旧の画像のディレクトリ>] \
   --offsite $HOME/cocktail-ops/offsite.conf
 
