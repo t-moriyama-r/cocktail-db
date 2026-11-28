@@ -83,10 +83,10 @@ bash ~/cocktail-ops/cutover/smoke.sh https://cocktail.trc-vlackhistory.net --leg
 
 ### 2. 最終のダンプと画像を取る
 
-`docs/backup.md` の手で流す手順(「サーバーに入れる」の 3)と同じく、旧アプリの `.env` で `daily-backup.sh` を流す。画像が旧アプリの `.env` のあるディレクトリの `storage/app/public` に無いときは、cron と同じく `--storage-dir` を付ける。B2 にも写しを送る(`--offsite`。`docs/backup.md` の「B2 に送る」が済んでいれば)。
+`docs/backup.md` の手で流す手順(「サーバーに入れる」の 3)と同じく、旧アプリの `.env` で `daily-backup.sh` を流す。画像が旧アプリの `.env` のあるディレクトリの `storage/app/public` に無いときは、cron と同じく `--storage-dir` を付ける(下の例は付けた形。画像がそこにあるときは、`--storage-dir <旧の画像のディレクトリ>` を消して流す)。B2 にも写しを送る(`--offsite`。`docs/backup.md` の「B2 に送る」が済んでいれば)。
 
 ```bash
-bash ~/cocktail-ops/backup/daily-backup.sh <旧アプリの .env> [--storage-dir <旧の画像のディレクトリ>] \
+bash ~/cocktail-ops/backup/daily-backup.sh <旧アプリの .env> --storage-dir <旧の画像のディレクトリ> \
   --offsite $HOME/cocktail-ops/offsite.conf
 ls -l <ホームの絶対パス>/backups/db <ホームの絶対パス>/backups/storage   # 今の時刻の組が 1 つ増えている
 ```
