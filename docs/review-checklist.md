@@ -421,3 +421,94 @@ const [famousBox, childrenBox] = boxes
 const famousBox = boxes.find((box) => box.name === '有名な銘柄')
 const childrenBox = boxes.find((box) => box.name === '子のノード')
 ```
+
+## RC-20: 止める・消す手順のあとは、起動済みの処理が終わったことと、今回の結果だけを確かめる
+
+追加: 2026-11-29 / 出た PR: [#780](https://github.com/t-moriyama-r/cocktail-db/pull/780)・[#813](https://github.com/t-moriyama-r/cocktail-db/pull/813)・[#814](https://github.com/t-moriyama-r/cocktail-db/pull/814)・[#816](https://github.com/t-moriyama-r/cocktail-db/pull/816)
+
+cron の行を止める・消しても、すでに起動した回は止まらず、終わるまで DB を書き換える。「止めた」だけで次の手順(ダンプ・新の cron の登録・旧の cron を戻す)に進むと、旧と新の収集が重なり、ダンプの後に書かれた更新が新に入らない。確かめる側も、ログの最後の行や前回の `DONE` を見ると、別の回・前の登録の結果で「終わった」「成功した」と読み違える。
+
+- 止める手順の直後に、止める前に始まった処理が終わったことを確かめる手順を置く。確かめる記録の場所を手順に書く。待つときは `kill` しない
+- 確かめるときは、最後の 1 行ではなく、止める前に始まって動いていた回と止めた後に始まった回のすべてを見る(前の回が動いている間に後の回が始まって先に終わることがある)。末尾の数十行だけに絞らない(長く止まった回の後に行が続くと、未完了の行が範囲から外れる)
+- 登録・実行が成功したかは、今回の時刻より後の結果で判定する(再登録のときは、前の `DONE` がログに残っている)
+- 同じ確かめを、止める手順が出てくるほかの文書(切り替え・戻し・運用)にもそろえ、互いを指す
+
+```text
+# 悪い: ログの最後の `Running [Callback]` の行に DONE か FAIL が付いているかだけを見る(#816 の指摘)。
+# 後の回が先に終わると最後の行には DONE が付くが、先に始まった回は動いたままで、手順は「終わった」と読んで次に進む
+
+# 良い: DONE・FAIL の付いていない行を出し、停止の少し前以降の日時の行が 1 つも出ないことを見る(docs/cutover.md の手順 1 の 3)
+grep 'Running \[Callback\]' <そのファイル> | grep -v -e DONE -e FAIL
+```
+
+```markdown
+<!-- 悪い: 旧の cron を止めたら、そのまま新の cron を登録する(#780 の初版) -->
+旧アプリの cron を止めた後に登録する。
+
+<!-- 良い: 止めたときに動いていた回が終わったことを確かめてから登録する。成功の判定は登録した後の時刻の DONE で行う(docs/ops.md) -->
+旧の収集が終わったこと(止めたときに動いていた回が最後まで流れたこと)を確かめてから登録する。
+`affiliates:collect` の行が、登録した後の時刻の DONE で出ていればよい。前の DONE を成功の判定に使わない。
+```
+
+## RC-21: 手順書のコマンドは、書いたとおりに実行して動くものにする
+
+追加: 2026-11-29 / 出た PR: [#787](https://github.com/t-moriyama-r/cocktail-db/pull/787)・[#813](https://github.com/t-moriyama-r/cocktail-db/pull/813)
+
+切り替え・戻しの手順書は、本番のサーバーで読みながら、そのまま貼って流される。プレースホルダーだけを実値に置き換えれば動くように書いていないと、角括弧がそのまま引数になって別の動きをする・開始のディレクトリが違って `artisan` が開けない・並びの前提が崩れて取りこぼす、といった壊れ方をする。途中で止まればまだよいが、止まらずに違う結果が出ると、手順どおりやったのに誤った状態になる。
+
+- 任意の引数を `[ ]` で囲んだ形を、実行する例に書かない。付ける版と付けない版を分けるか、例には付けた形を書き、省略できることは本文で説明する
+- ディレクトリに依存するコマンド(`php artisan`・相対パス)の前には、`cd` を手順に書く。ログインした直後の場所からでも動くか確かめる
+- `comm`・`uniq` など、並びを前提にするコマンドは、前提を満たす並べ替え(`LC_ALL=C sort`)を手順に入れる。DB の `ORDER BY` の数値順と、文字列順は違う
+- 書いた手順は、プレースホルダーだけを置き換えて、まっさらなシェルで 1 度流す(流せない本番の手順は、ステージングで)
+
+```bash
+# 悪い: `[--storage-dir ...]` の角括弧が、置き換えずに貼られるとそのまま引数になる(#787 の指摘。いま docs/cutover.md の手順 2 に同じ形が残っている。#843)
+bash ~/cocktail-ops/backup/daily-backup.sh <旧アプリの .env> [--storage-dir <旧の画像のディレクトリ>] \
+  --offsite $HOME/cocktail-ops/offsite.conf
+
+# 悪い: comm は文字列順の並びを前提にする。ORDER BY id の数値順(2 と 10)のまま渡すと、新に残っている ID を「新に無い」と出す(#813)
+comm -23 old-ids.txt new-ids.txt
+
+# 良い: 両方を同じ順に並べてから渡す(docs/rollback.md)
+LC_ALL=C sort old-ids.txt > old.sorted
+LC_ALL=C sort new-ids.txt > new.sorted
+LC_ALL=C comm -23 old.sorted new.sorted
+```
+
+## RC-22: テストは、仕様を壊した実装で落ちるか確かめる
+
+追加: 2026-11-29 / 出た PR: [#668](https://github.com/t-moriyama-r/cocktail-db/pull/668)・[#691](https://github.com/t-moriyama-r/cocktail-db/pull/691)・[#706](https://github.com/t-moriyama-r/cocktail-db/pull/706)・[#756](https://github.com/t-moriyama-r/cocktail-db/pull/756)
+
+テストが緑でも、確かめたい挙動を壊した実装でも緑になる書き方がある。直前の操作の結果が残って条件を満たす・確かめる値が壊しても変わらない・検査が広すぎて別の値も受け入れる。壊しても通るので、回帰を見逃す。RC-14(名前と中身の食い違い)と RC-19(リファクタで落ちる書き方)は別で、これは「壊したのに落ちない」ほうの問題。
+
+- 検査を書いたら、確かめたい挙動を壊した版(条件を外す・値を変える・順序を入れ替える)で、そのテストが落ちることを 1 度確かめる
+- 直前の手順の結果が残って成り立つ条件(前の誤りの `aria-invalid`)を、今回の操作の結果として使わない。今回の応答で変わるもの(誤りの文など)と比べる
+- 「回数」「並びが同じ」だけでは、順序や間隔の誤りを見逃す。間隔が仕様なら、送った時刻を記録して間隔を確かめる
+- 許可・禁止の検査は、受け入れてはいけない組み合わせの負例を足す。完全一致のリストで確かめ、部分一致で広く受け入れない
+- 保存して値が変わる仕様は、変わった後の値まで確かめる(両方の状態を維持するだけのテストは、更新を無視する実装でも通る)
+
+```ts
+// 悪い: 256 文字の送信の後に aria-invalid を見るだけ。直前の「必須」の誤りが残っていても通り、256 文字を受け入れる回帰を見逃す(#668)
+await name.fill('あ'.repeat(256))
+await saveDraftAndWait(page)
+await expect(name).toHaveAttribute('aria-invalid', 'true')
+
+// 良い: 前の誤りの説明を控え、今回の応答で説明が変わったことを確かめる(admin-cocktail-edit.spec.ts の TC-127-28)
+await expect(name).not.toHaveAccessibleDescription(requiredMessage)
+// 「必須の文ではない」だけだと、256 文字を受け入れて誤りを消した実装でも通りうるので、長さの誤りの文が出ていることも肯定形で確かめる
+await expect(name).toHaveAccessibleDescription(lengthMessage)
+// (この TC は aria-invalid が true のままであることも合わせて見ている)
+```
+
+```php
+// 悪い: Sleep の並びだけを見る。待つ処理を送信の後ろへ移しても、同じ並びで通る(#691)
+Sleep::assertSequence([Sleep::for(1000)->milliseconds()]);
+
+// 良い: 送信した時刻を記録して、送信の間隔まで確かめる(RakutenClientTest.php の TC-72-08)
+Http::fake([RAKUTEN_SEARCH_URL.'*' => function (Request $request) use (&$sentAt, $responses) {
+    $sentAt[] = (int) now()->getPreciseTimestamp(3);
+
+    return $responses->__invoke($request);
+}]);
+expect($sentAt[1] - $sentAt[0])->toBeGreaterThanOrEqual(1000);
+```
