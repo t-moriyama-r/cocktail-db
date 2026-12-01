@@ -1,0 +1,394 @@
+# CodeRabbit の指摘への対応が終わり(最新のコミットを見て、指摘が残っていない)、CI が緑(必須のチェックがすべて成功で付いている)の PR を、マージできる状態とみなし、
+# 自動でマージする。人の手でマージする PR なら、マージせずに needs-approval を付けて人に知らせる。
+# 人に頼むのを、自動のレビューと CI が終わった後の 1 回にするため、マージできる状態かの判定はここだけで行う
+#
+# 人の手でマージする PR: 既定のブランチの .github/ai-dev.yml が `merge: auto` でない・ラベル no-auto-merge が付いている・
+# 閉じる issue に needs-review が付いている(人が中身を確かめるもの)・判断表 docs/judgment-criteria.md を変えている
+# (Actions の Claude Code が聞かずに進める範囲が変わるので、閉じる issue のラベルによらずオーナーが確かめる)
+#
+# 向き先が staging・release の PR(昇格の PR)は、自動ではマージしない。マージはデプロイになるので、必ず人がする。
+# 中身は develop に入る前に PR ごとにレビュー済みで、head が保護されたブランチ(develop・staging)なので Actions の Claude Code が指摘を直せない。
+# そのため、AI レビューの指摘が残っていてもマージを止めず(残っている件数をコメントに書く)、CI が緑で、いまのコミットを
+# AI がレビューし終えたら、needs-approval を付けて人に知らせる。昇格の PR は必ず手元のエージェントが作るので、レビューも
+# CodeRabbit ではなく、作った手元の Claude が目印 <!-- ai-dev:local-review --> を付けて書く(#479。.github/scripts/head-reviewed.sh)
+#
+# 次のどれかに当てはまる PR は、まだマージできる状態ではないので何もしない。理由はジョブのログに出す
+# - 下書き・向き先が develop・staging・release 以外・作ったのがオーナー以外
+# - ラベル needs-human / needs-local / needs-manual / needs-decision / needs-approval / ai-in-actions が付いている(人か手元の番か、Actions が対応している途中)
+# - CodeRabbit(上限で動かなかったときは、代わりの Claude。ai-claude-review.yml。昇格の PR では手元の Claude)が最新のコミットをまだ見ていない・指摘が残っている。
+#   自動でマージする PR は未解決のスレッドが 0 件。人の手でマージする PR は、エージェントが直さない理由を返して未解決のまま残る
+#   スレッドもあるので、返信待ちのスレッドが 0 件(その判断も人が見る)
+# - チェックが 1 つも無い・終わっていない・失敗している・コンフリクトしている(コンフリクトなら ai-conflict-resolve.yml を呼ぶ)。
+#   見るのは CI のチェックだけで、PR の上で動く開発の仕組みのジョブ(label・notify など)は数えない(.github/scripts/ci-check-runs.sh)
+# - いまのコミットに必須のチェックが揃っていない・CI の pull_request の回が成功していない(CI が動いていない。gh pr merge を呼ばずに見送り、
+#   ci-rerun.yml に流し直させる。.github/scripts/ci-rerun-request.sh。#268)
+#
+# 自動でマージする PR で、ほかの条件がそろい、止めているのがエージェントの返信済みで未解決のスレッドだけのときは、
+# 人が解決するまで誰の番でもないまま止まるので、残っているスレッドへのリンクと決めてほしいことをコメントし、needs-human を付けて
+# Slack に知らせる(.github/scripts/thread-handoff.sh。同じコミットでは 1 回だけ)。スレッドの解決ではワークフローが起きないので、
+# 人がすべて解決したら、見回り(ai-review-sweep.yml)がその needs-human を外して、ここを呼び直す(#388)。
+# 手元に頼んだと返したスレッドは人に頼まず、片付いていれば解決にし、まだなら needs-local を付ける(#682)
+#
+# マージは普通のマージ(マージコミット)。develop のルールセットは承認 1 件を求め、オーナー(リポジトリの admin)だけを除外している(#540)。
+# github-actions のボットは除外されないので、secret AUTO_MERGE_TOKEN(オーナーの fine-grained PAT。このリポジトリの Contents: write・
+# Pull requests: write。Workflows は付けないので、ワークフローを変える PR は下の #191 のとおり断られて人がマージする)があれば、マージだけをそれでする。
+# PAT でのマージは develop への push・PR の closed のイベントを起こすので、Closes #N の issue のクローズ、ブランチの自動削除と積んだ PR の付け替えは
+# GitHub が、dev 環境へのデプロイ・ワークフローを変えた通知・積んだ PR の CI の流し直しは、それぞれのワークフロー(deploy-dev.yml・
+# notify-workflow-merged.yml・ci-rerun.yml)がする。このワークフローではしない。
+# secret が無ければ GITHUB_TOKEN でマージする。そのときは、develop への push で動くワークフローは起きず、
+# Closes #N の issue も閉じない・ブランチの自動削除も効かない。issue を閉じるのとブランチを消すのは、マージの後にこのワークフローがする。
+# ブランチを消す前に、そのブランチに積んだ開いた PR の向き先をこの PR の向き先に付け替え、その PR の CI を流し直す(GitHub の自動削除と同じ。#463)
+# GITHUB_TOKEN で付けたラベルは通知のワークフローを起こさないので、needs-approval を付けたら notify-needs-human.yml を直接呼ぶ。
+# 状態のラベル(pr-status.sh)は、マージした・見送った・人に頼んだのどれでも、ジョブの最後のステップで出し直す。pr-status.yml は、
+# このワークフローも起動するきっかけでは動かない(同じきっかけで数秒のジョブを 2 つ課金しない。#534)
+# 同じ理由で、ワークフローを変えた PR をマージしたら notify-workflow-merged.yml を、develop にマージしたら deploy-dev.yml を直接呼ぶ
+#
+# 条件を満たしても、gh pr merge が GitHub に断られることがある(#191 はワークフローを書き換える PR で workflows の権限が無いと、
+# #217 は base branch policy で断られた)。そのときは、エラーの 1 行を PR にコメントして needs-approval を付け、人の手でマージする PR と
+# 同じように知らせる(#218)。needs-approval の付いた PR は見回り(ai-review-sweep.yml)も見送るので、同じ失敗を繰り返さない
+name: マージできるかの判定と自動マージ
+
+on:
+  pull_request_review:
+    types: [submitted]
+  issue_comment:
+    # CodeRabbit は依頼への返信を「Review triggered」で作ってから「Review finished」に書き換えるので、書き換えでも起動する
+    types: [created, edited]
+  workflow_run:
+    workflows: [test, evidence-gate]   # CI のワークフロー名に合わせる
+    types: [completed]
+  pull_request_target:
+    types: [unlabeled, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      number:
+        description: PR の番号
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  checks: read
+  statuses: read   # 状態のラベル(pr-status.sh)が、必須のチェックの結果を読む
+  actions: write   # 通知のワークフローを gh workflow run で呼ぶ。Claude Code を動かさないので渡してよい
+
+# CI の終わりと CodeRabbit の「Review finished」は同時に来やすい。同じ PR の回を 1 列に並べ、人に 2 回知らせないようにする
+concurrency:
+  group: ai-auto-merge-${{ github.event.pull_request.number || github.event.issue.number || github.event.workflow_run.pull_requests[0].number || inputs.number || github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  auto-merge:
+    # PR の上で起きたことだけ。issue_comment は CodeRabbit のレビューの終わりを表すコメント(指摘なしで終わったときはレビューが付かない)だけ。
+    # CodeRabbit はサマリーのコメントを何度も書き換えるので、ほかのコメントでは動かさない(private では動いたジョブが 1 分ずつ課金される)。
+    # ラベルを外したときは、マージを止めるラベルが外れたときだけ。CI は既定のブランチへの push の回(PR ではない)を除く。
+    # develop から staging への PR の CI は、head のブランチが develop なので、event が pull_request の回だけを拾う
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'pull_request_target' && (github.event.action != 'unlabeled'
+        || contains(fromJSON('["needs-human","needs-local","needs-manual","needs-decision","needs-approval","ai-in-actions","no-auto-merge"]'), github.event.label.name)))
+      || (github.event_name == 'pull_request_review' && (github.event.review.user.login == 'coderabbitai[bot]'
+        || (github.event.review.user.login == github.repository_owner && contains(github.event.review.body, 'ai-dev:local-review'))))
+      || (github.event_name == 'issue_comment' && github.event.issue.pull_request && github.event.comment.user.login == 'coderabbitai[bot]'
+        && (contains(github.event.comment.body, 'Review finished') || contains(github.event.comment.body, 'No actionable comments')
+          || contains(github.event.comment.body, 'LGTM')))
+      || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+        && (github.event.workflow_run.head_branch != github.event.repository.default_branch
+          || github.event.workflow_run.event == 'pull_request'))
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      NUMBER: ${{ inputs.number || github.event.pull_request.number || github.event.issue.number }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      # 返信待ちのスレッドを数えるスクリプト。PR のコードではなく、動いているワークフローと同じ版を使う
+      - uses: actions/checkout@v6
+        with:
+          # pull_request_review の既定の ref は PR のマージ ref なので、既定のブランチに固定する(書き込み権限のジョブで PR 側のスクリプトを動かさない)
+          ref: ${{ github.event.repository.default_branch }}
+          path: .ai-dev
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: 条件を確かめて、マージするか人に知らせる
+        env:
+          EVENT_ACTION: ${{ github.event.action }}
+          # needs-local・needs-manual が外れた回で、見送ったレビューの依頼を出す(request-review.sh。review-on-push.yml と同じ secret)
+          CODERABBIT_REQUEST_TOKEN: ${{ secrets.CODERABBIT_REQUEST_TOKEN }}
+          # マージだけに使う(ジョブの GH_TOKEN には入れない)
+          AUTO_MERGE_TOKEN: ${{ secrets.AUTO_MERGE_TOKEN }}
+        run: |
+          skip() { echo "見送り: $*"; exit 0; }
+          # いまのコミットで CI が動いていないので見送るときは、CI の流し直し(ci-rerun.yml。#228)にこの PR を見させる(#268)。
+          # 見送るだけでは、Actions が push したコミット(CI が承認待ち・回が無い)は誰も流し直さず止まる。流し直すか(承認・開き直し・
+          # 走っている途中なら何もしない)は ci-rerun.sh が決める。流した CI が緑で終わると、workflow_run でここが呼び直されてマージに進む。
+          # 頼めなくても見送りは変わらず、1 時間ごとの ci-rerun.yml が拾う
+          rerun_ci() {
+            # いまのコミットの CI(test.yml)の回が走っている途中なら頼まない。終われば workflow_run でここが呼び直され、
+            # 頼んでも ci-rerun.sh は何もしないので、ci-rerun.yml の数秒のジョブが課金されるだけになる(#534)。
+            # 読めなかったときは、今までどおり頼む(止まった PR を拾い損ねないほうを選ぶ)
+            local running
+            if running=$(gh api "repos/$REPO/actions/runs?head_sha=$head&event=pull_request&per_page=100" \
+              --jq '[.workflow_runs[] | select((.path | endswith("/test.yml")) and (.status | IN("queued","in_progress","waiting","requested","pending")))] | length') \
+              && [ "$running" != 0 ]; then
+              echo "${head:0:7} の CI(test.yml)が走っている途中なので、CI の流し直しは頼まない"
+              return 0
+            fi
+            bash .ai-dev/.github/scripts/ci-rerun-request.sh "$REPO" "$NUMBER" "$base" "$DEFAULT_BRANCH" \
+              || echo "::warning::CI の流し直し(ci-rerun.yml)を頼めなかった(1 時間ごとの見回りで拾う)"
+          }
+
+          # needs-approval を付けて人に知らせる。$1 は PR に書くコメントの本文(Slack の通知とまとめは、この目印のコメントを引用する。まとめは最初の 1 行だけ)
+          ask_approval() {
+            # 待っている間に、ほかのきっかけの回が先に付けていれば、もう知らせてある
+            gh pr view "$NUMBER" -R "$REPO" --json labels --jq '.labels[].name' | grep -qx needs-approval \
+              && skip "#$NUMBER にはもう needs-approval が付いている"
+            gh label create needs-approval -R "$REPO" --color fbca04 --description "人の承認(マージ)を待っている PR" 2>/dev/null || true
+            gh pr comment "$NUMBER" -R "$REPO" --body "<!-- ai-dev:agent --> <!-- ai-dev:needs-approval -->
+          $1"
+            gh pr edit "$NUMBER" -R "$REPO" --add-label needs-approval
+            gh workflow run notify-needs-human.yml -R "$REPO" -f number="$NUMBER" -f label=needs-approval
+          }
+
+          # 人の手でマージする理由。空なら自動でマージする
+          human=""
+          # 取得に失敗したときに「merge: auto ではない」と取り違えて人を呼ばないよう、見送る
+          content=$(gh api "repos/$REPO/contents/.github/ai-dev.yml?ref=$DEFAULT_BRANCH" --jq .content) || skip "ai-dev.yml を読めない"
+          setting=$(base64 -d <<<"$content") || skip "ai-dev.yml を読めない"
+          grep -Eq '^merge:[[:space:]]*auto([[:space:]]|#|$)' <<<"$setting" || human=".github/ai-dev.yml が merge: auto ではない"
+
+          # workflow_run では PR の番号が来ないことがあるので、コミットから探す。昇格の PR(head が develop のマージコミット)は
+          # コミットから見つからないので、head のブランチの開いた PR で head が同じものも探す(workflow-run-pr.sh。#799)
+          if [ -z "$NUMBER" ] && [ -n "$HEAD_SHA" ]; then
+            NUMBER=$(bash .ai-dev/.github/scripts/workflow-run-pr.sh "$REPO" "$HEAD_SHA" "$HEAD_BRANCH")
+          fi
+          [ -n "$NUMBER" ] || skip "PR が見つからない"
+          # 最後のステップ(状態のラベル)に渡す(workflow_run ではジョブの NUMBER が空)。この後で見送っても(skip で終わっても)、ラベルは出し直す
+          echo "PR_NUMBER=$NUMBER" >> "$GITHUB_ENV"
+
+          pr=$(gh pr view "$NUMBER" -R "$REPO" --json state,isDraft,baseRefName,headRefOid,author,labels,mergeable,isCrossRepository,closingIssuesReferences)
+          head=$(jq -r .headRefOid <<<"$pr")
+          [ "$(jq -r .state <<<"$pr")" = OPEN ] || skip "#$NUMBER は開いていない"
+          [ "$(jq -r .isDraft <<<"$pr")" = false ] || skip "#$NUMBER は下書き"
+          # 昇格の PR(staging・release 向け)は、自動ではマージしない。人の手でマージするものとして扱う
+          base=$(jq -r .baseRefName <<<"$pr")
+          promotion=false
+          case "$base" in
+            staging | release) promotion=true ;;
+            *) [ "$base" = "$DEFAULT_BRANCH" ] || skip "#$NUMBER の向き先が $DEFAULT_BRANCH・staging・release ではない" ;;
+          esac
+          [ "$(jq -r .isCrossRepository <<<"$pr")" = false ] || skip "#$NUMBER はフォークから"
+          [ "$(jq -r .author.login <<<"$pr")" = "$OWNER" ] || skip "#$NUMBER を作ったのがオーナーではない"
+
+          held=$(jq -r '[.labels[].name | select(IN("needs-human","needs-local","needs-manual","needs-decision","needs-approval","ai-in-actions"))] | join(",")' <<<"$pr")
+          [ -z "$held" ] || skip "#$NUMBER にラベル $held が付いている"
+          # AI のワークフローは PR・issue のコメントを読み、書き込みのできる権限で動く。オーナー・コラボレーター・決まった bot 以外の人が
+          # 書いたものがある PR は、その指示で変わったかもしれないので自動ではマージせず、needs-human で人に確かめてもらう(決め方は untrusted-hold.sh。#494)
+          if ! bash .ai-dev/.github/scripts/untrusted-hold.sh "$REPO" "$NUMBER"; then
+            if gh pr view "$NUMBER" -R "$REPO" --json labels --jq '.labels[].name' | grep -qx needs-human; then
+              gh workflow run notify-needs-human.yml -R "$REPO" -f number="$NUMBER" -f label=needs-human || echo "::warning::通知のワークフローを呼べなかった(毎朝のまとめで知らせる)"
+            fi
+            skip "#$NUMBER に信頼しない人が書いたものがある・確かめられなかった"
+          fi
+          if jq -e '.labels | any(.name == "no-auto-merge")' <<<"$pr" >/dev/null; then human="ラベル no-auto-merge が付いている"; fi
+
+          # 閉じる issue には、別のリポジトリの issue(Closes owner/repo#N)も入るので、このリポジトリのものに絞る
+          issues=$(jq -r --arg repo "$REPO" '.closingIssuesReferences[]
+            | select(.repository.owner.login + "/" + .repository.name == $repo) | .number' <<<"$pr")
+          for issue in $issues; do
+            if gh issue view "$issue" -R "$REPO" --json labels --jq '.labels[].name' | grep -qx needs-review; then
+              human="閉じる #$issue に needs-review が付いている(人が中身を確かめる)"
+            fi
+          done
+
+          # 判断表を変える PR は、閉じる issue のラベルによらず、オーナーが確かめるまで自動でマージしない。
+          # 変えたファイルを読めないときは、判断表を変えていないと取り違えてマージしないよう見送る
+          # 名前の変更は --name-only だと移動先しか出ないので、移動元(previous_filename)も並べる
+          changed=$(gh api --paginate "repos/$REPO/pulls/$NUMBER/files" --jq '.[] | .filename, (.previous_filename // empty)') || skip "#$NUMBER の変えたファイルを読めない"
+          if grep -qx 'docs/judgment-criteria.md' <<<"$changed"; then
+            human="判断表 docs/judgment-criteria.md を変えている(人が中身を確かめる)"
+          fi
+
+          # 昇格の PR は、ほかの理由(no-auto-merge・needs-review)より、デプロイになることを理由にする
+          if [ "$promotion" = true ]; then human="向き先が $base なので、マージはデプロイになる(人がマージする)"; fi
+
+          # AI レビュアーが最新のコミットを見たか(CodeRabbit・代わりの Claude、昇格の PR では手元の Claude。決め方は head-reviewed.sh)
+          # --json commits は先頭 100 件までなので(RC-06)、いまのコミットの日時を直接取る
+          pushed=$(gh api "repos/$REPO/commits/$head" --jq .commit.committer.date) || skip "いまのコミット ${head:0:7} の日時を読めない"
+          reviewed=$(bash .ai-dev/.github/scripts/head-reviewed.sh "$REPO" "$NUMBER") || skip "#$NUMBER のレビューを読めない"
+          if [ "$reviewed" != true ]; then
+            # needs-local・needs-manual の間に CI が終わると review-on-push.yml はレビューの依頼を見送る。ラベルが外れたこの回で、見送った依頼を出す
+            # (出さないと次の ai-review-sweep.yml まで最大 2 時間待つ)。依頼済みなら request-review.sh が見送る
+            if [ "$EVENT_ACTION" = unlabeled ]; then
+              bash .ai-dev/.github/scripts/request-review.sh "$REPO" "$NUMBER"                 || echo "::warning::レビューの依頼を出せなかった(ai-review-sweep.yml が拾う)"
+            fi
+            if [ "$promotion" = true ]; then skip "手元の Claude が最新のコミット ${head:0:7} をまだレビューしていない(昇格の PR。目印 ai-dev:local-review)"; fi
+            skip "CodeRabbit(か代わりの Claude)が最新のコミット ${head:0:7} をまだ見ていない"
+          fi
+
+          # 昇格の PR は、残っている指摘でマージを止めない(件数を人に知らせるだけ)
+          unanswered=0
+          if [ "$promotion" = true ]; then
+            unanswered=$(bash .ai-dev/.github/scripts/unanswered-review-threads.sh "$REPO" "$NUMBER")
+          elif [ -n "$human" ]; then
+            unanswered=$(bash .ai-dev/.github/scripts/unanswered-review-threads.sh "$REPO" "$NUMBER")
+            [ "$unanswered" = 0 ] || skip "#$NUMBER に返信待ちの指摘が $unanswered 件ある"
+          else
+            # 返信待ちのスレッド(AI レビュアーの指摘で、エージェントがまだ返していないもの)は ai-review-loop.yml が対応するので見送る。
+            # それ以外の未解決のスレッド(エージェントが返したもの・人が立てたもの)だけなら、
+            # 人が解決するまで止まるので、ほかの条件(チェック・コンフリクト)を見たうえで、最後に人に頼む(#388)
+            threads=$(bash .ai-dev/.github/scripts/thread-handoff.sh check "$REPO" "$NUMBER")
+            read -r unresolved waiting <<<"$threads"
+            [ "$waiting" = 0 ] || skip "#$NUMBER に返信待ちの指摘が $waiting 件ある(未解決は $unresolved 件)"
+          fi
+
+          # CI のチェックだけを見る。このワークフロー自身のジョブと、PR の上で動く開発の仕組みのジョブ(pr-status.yml の label など)は、
+          # 終わった後にここを呼び直さないので、実行中を理由に見送ると止まったままになる(#367)
+          checks=$(bash .ai-dev/.github/scripts/ci-check-runs.sh "$REPO" "$head") || skip "${head:0:7} のチェックを読めない"
+          # 走らなかったワークフロー(bot の push で承認待ちになった CI など)のチェックは付かないので、必須のチェックが揃っているかも見る(#360)
+          missing=$(bash .ai-dev/.github/scripts/required-checks-missing.sh "$REPO" "$base" "$head") || skip "必須のチェックを確かめられない"
+          if [ -n "$missing" ]; then
+            rerun_ci
+            skip "いまのコミット ${head:0:7} で CI が動いていない(必須のチェックが揃っていない): $missing"
+          fi
+          [ "$(jq length <<<"$checks")" -gt 0 ] || skip "${head:0:7} にチェックが 1 つも無い"
+          # draft の間は CI(test.yml)・evidence-gate のジョブを飛ばす(#410)。飛ばしたジョブのチェックは成功に数えられるので、
+          # GITHUB_TOKEN で ready にした(ready_for_review の回が起きない)PR が、CI を流さないまま通らないよう、
+          # いまのコミットで CI の pull_request の回が成功していること、evidence-gate を飛ばさずに確かめたことを求める
+          ci=$(gh api "repos/$REPO/actions/runs?head_sha=$head&event=pull_request&per_page=100"             --jq '[.workflow_runs[] | select((.path | endswith("/test.yml")) and .conclusion == "success")] | length')
+          if [ "$ci" = 0 ]; then
+            rerun_ci
+            skip "${head:0:7} で CI(test.yml)の pull_request の回がまだ成功していない(draft のときに飛ばした回だけ・走っている途中)"
+          fi
+          # develop 向けの PR は、evidence-gate のチェックが無い間(ready 直後でまだ走っていない・走らなかった)もマージしない
+          if [ "$base" = develop ]; then
+            [ "$(jq '[.[] | select(.name == "evidence-gate" and .conclusion != "skipped")] | length' <<<"$checks")" -gt 0 ]               || skip "${head:0:7} に evidence-gate のチェックがまだ無い(draft のときに飛ばしたものだけ)"
+          fi
+          pending=$(jq -r '[.[] | select(.status != "completed") | .name] | join(",")' <<<"$checks")
+          [ -z "$pending" ] || skip "チェックが終わっていない: $pending"
+          failed=$(jq -r '[.[] | select(.conclusion | IN("success","skipped","neutral") | not) | .name] | join(",")' <<<"$checks")
+          [ -z "$failed" ] || skip "チェックが失敗している: $failed"
+
+          # GitHub はマージできるかを後から計算するので、UNKNOWN の間は少し待って取り直す
+          for _ in 1 2 3 4 5 6; do
+            mergeable=$(gh pr view "$NUMBER" -R "$REPO" --json mergeable --jq .mergeable)
+            [ "$mergeable" != UNKNOWN ] && break
+            sleep 5
+          done
+          if [ "$mergeable" = CONFLICTING ]; then
+            # 取り込んで直すのは ai-conflict-resolve.yml(1 時間ごとにも見回る)。見つけたときに早く拾わせる
+            gh workflow run ai-conflict-resolve.yml -R "$REPO" -f number="$NUMBER" || echo "::warning::ai-conflict-resolve.yml を呼べなかった"
+          fi
+          [ "$mergeable" = MERGEABLE ] || skip "#$NUMBER はマージできない状態($mergeable)"
+
+          if [ -n "$human" ]; then
+            # エージェントが、いまのコミットの後に見てほしいところをまとめていれば、そこへのリンクを添える
+            summary=$(gh api --paginate --slurp "repos/$REPO/issues/$NUMBER/comments?per_page=100" \
+              | jq -r --arg since "$pushed" 'add // [] | map(select(.created_at > $since and (.body | contains("ai-dev:approval-summary")))) | last | .html_url // empty')
+            if [ "$promotion" = true ]; then
+              ready="マージできる状態になった(AI レビュー済み・CI 緑・コンフリクトなし)。人の手でマージする PR なので、確かめてマージしてほしい。"
+              remaining="- AI レビューの指摘: ${unanswered} 件が返信待ちで残っている(中身は develop に入る前にレビュー済みなので、マージは止めていない。見て、マージするか決める)
+          "
+              ask="- 問題が無ければ、マージすると承認になる。直してほしいことは develop への PR で直す(この PR の head は保護されたブランチなので、Actions の Claude Code は直さない)"
+            else
+              ready="マージできる状態になった(AI レビューの指摘への対応済み・CI 緑・コンフリクトなし)。人の手でマージする PR なので、確かめてマージしてほしい。"
+              remaining=""
+              ask="- 問題が無ければ、マージすると承認になる。直してほしいことは、この PR にコメントすると Actions の Claude Code が直し、再レビューの後でまた知らせる"
+            fi
+            ask_approval "$ready
+
+          - 人の手でマージする理由: $human
+          ${remaining}${summary:+- 見てほしいところ: $summary
+          }$ask"
+            echo "#$NUMBER はマージできる状態。人の手でマージするので needs-approval を付けて知らせた($human)"
+            exit 0
+          fi
+
+          # ほかの条件はそろい、止めているのは返信済みで未解決のスレッドだけ。人が解決するか、直してほしいと返すまで進まないので、
+          # needs-human で頼む(同じコミットでは 1 回だけ)。人がすべて解決すると、見回り(ai-review-sweep.yml)が外してここへ戻す
+          if [ "${unresolved:-0}" != 0 ]; then
+            bash .ai-dev/.github/scripts/thread-handoff.sh ask "$REPO" "$NUMBER"
+            exit 0
+          fi
+
+          # 昇格の PR は上で人の手でマージするものにしてあるので、ここへは来ない。それでも、デプロイになるマージは絶対にしない
+          [ "$base" = "$DEFAULT_BRANCH" ] || skip "#$NUMBER の向き先が $DEFAULT_BRANCH ではないので、自動ではマージしない"
+          # PAT では --admin を付ける。gh はルールセットの承認が足りない PR(mergeStateStatus が BLOCKED)を、API に送る前に自分で断るため。
+          # サーバー側の決まり(ブランチ保護の必須のチェックは admin にも効く。ルールセットの承認はオーナーを除外)はそのまま効く
+          if [ -n "${AUTO_MERGE_TOKEN:-}" ]; then
+            merge=(env GH_TOKEN="$AUTO_MERGE_TOKEN" gh pr merge --admin)
+          else
+            merge=(gh pr merge)
+          fi
+          merged_comment="<!-- ai-dev:agent -->
+          AI レビュアーの指摘への対応が終わり(未解決の指摘なし)、CI も緑だったので、自動でマージした(\`.github/ai-dev.yml\` の \`merge: auto\`)。"
+          if ! merged=$("${merge[@]}" "$NUMBER" -R "$REPO" --merge --match-head-commit "$head" 2>&1); then
+            echo "$merged"
+            # 断られている間に、人がマージした・閉じた・push した(新しいコミットで呼び直される)なら、知らせない(RC-07)
+            now=$(gh pr view "$NUMBER" -R "$REPO" --json state,headRefOid --jq '.state + " " + .headRefOid') || skip "#$NUMBER のマージに失敗し、いまの状態も読めない"
+            [ "$now" = "OPEN $head" ] || skip "#$NUMBER のマージに失敗したが、いまは $now"
+            # gh のエラーは 1 行のことが多い。複数行なら最後の行(GitHub の返した理由)を使う
+            reason=$(grep -v '^[[:space:]]*$' <<<"$merged" | tail -n 1 | cut -c 1-500)
+            ask_approval "自動マージを GitHub に断られた。人の手でマージしてほしい。
+
+          - 断られた理由(\`gh pr merge\` のエラー):
+            > ${reason:-(エラーの出力なし)}
+          - マージできる状態(AI レビューの指摘への対応済み・CI 緑・コンフリクトなし)までは確かめてある
+          - 問題が無ければ、マージすると承認になる。直してほしいことは、この PR にコメントすると Actions の Claude Code が直し、再レビューの後でまた知らせる"
+            echo "::warning::#$NUMBER のマージを GitHub に断られたので、needs-approval を付けて知らせた: $reason"
+            exit 0
+          fi
+          echo "#$NUMBER をマージした"
+
+          # PAT でマージしたなら、後片付けは GitHub とイベントで動くワークフローがする(冒頭のコメント)
+          if [ -n "${AUTO_MERGE_TOKEN:-}" ]; then
+            gh pr comment "$NUMBER" -R "$REPO" --body "$merged_comment"
+            exit 0
+          fi
+
+          # ワークフローを変えた PR なら、オーナーに知らせる(GITHUB_TOKEN のマージは notify-workflow-merged.yml を起こさないので直接呼ぶ)
+          if [ "$(gh pr view "$NUMBER" -R "$REPO" --json files --jq 'any(.files[].path; startswith(".github/workflows/"))')" = true ]; then
+            gh workflow run notify-workflow-merged.yml -R "$REPO" -f number="$NUMBER" || echo "::warning::ワークフローの変更の通知を呼べなかった"
+          fi
+
+          # develop に入れたら dev 環境に出す(GITHUB_TOKEN のマージは deploy-dev.yml の push を起こさないので直接呼ぶ)
+          if [ "$(gh pr view "$NUMBER" -R "$REPO" --json baseRefName --jq .baseRefName)" = develop ]; then
+            gh workflow run deploy-dev.yml -R "$REPO" --ref develop || echo "::warning::dev 環境へのデプロイを呼べなかった"
+          fi
+
+          # GITHUB_TOKEN でマージすると、Closes #N の issue は閉じず、ブランチの自動削除も効かないので、ここでする。
+          # マージした後は PR が開いていないので、再実行しても最初の確認で見送られる。後片付けを先にし、失敗してもジョブを止めない
+          for issue in $issues; do
+            if gh issue close "$issue" -R "$REPO" --reason completed --comment "<!-- ai-dev:agent -->
+          #$NUMBER のマージで完了。"; then echo "#$issue を閉じた"; else echo "::warning::#$issue を閉じられなかった"; fi
+          done
+          # GitHub のブランチの自動削除と同じく、保護されたブランチと、ほかの開いた PR が --head に使っているブランチは消さない。
+          # --base に使っている開いた PR(積み上げの PR)は、この PR の向き先に付け替えてから消す(.github/scripts/branch-cleanup.sh。#463)
+          retargeted=$(bash .ai-dev/.github/scripts/branch-cleanup.sh "$REPO" "$NUMBER") \
+            || echo "::warning::#$NUMBER のブランチを片付けられなかった(ログを見る)"
+          # 付け替えは GITHUB_TOKEN なので、CI(test.yml)も ci-rerun.yml の edited も起きない。1 時間ごとの ci-rerun.yml を待たずに、
+          # ここで ci-rerun.sh に CI の pull_request の回を走らせる(回が無いので、オーナーの PAT で PR を閉じて開き直す)。
+          # 付け替えは push ではないので、push 直後の待ちはしない。流した CI が緑で終わると、workflow_run でここが呼ばれて積み上げの PR もマージに進む
+          for stacked in $retargeted; do
+            PR_REOPEN_TOKEN=$CODERABBIT_REQUEST_TOKEN MIN_AGE_MINUTES=0 bash .ai-dev/.github/scripts/ci-rerun.sh "$REPO" "$stacked" \
+              || echo "::warning::#$stacked の CI を流し直せたか確かめられなかった(1 時間ごとの ci-rerun.yml が拾う)"
+            gh workflow run pr-status.yml -R "$REPO" -f number="$stacked" || echo "::warning::#$stacked の状態のラベルを付け替えられなかった"
+          done
+
+          gh pr comment "$NUMBER" -R "$REPO" --body "$merged_comment"
+          # GITHUB_TOKEN でマージしたので閉じた PR のイベントが起きない。状態のラベルは、次のステップで外す
+
+      # 状態を変えた後(マージ・needs-approval・needs-human)も、見送ったときも、その PR の状態のラベルを事実から出し直す。
+      # 前のステップが途中で落ちても出し直す。落ちても見回り(ai-review-sweep.yml)が全 PR を出し直すので、ジョブは止めない
+      - name: 状態のラベルを出し直す
+        if: always()
+        # PR の番号は、イベントから分かればジョブの NUMBER、CI の終わり(workflow_run)ならコミットから探した PR_NUMBER
+        run: |
+          n=${PR_NUMBER:-$NUMBER}
+          [ -n "$n" ] || { echo "PR が分からないので、状態のラベルは出し直さない"; exit 0; }
+          bash .ai-dev/.github/scripts/pr-status.sh "$REPO" "$n" || echo "::warning::#$n の状態のラベルを付け替えられなかった"

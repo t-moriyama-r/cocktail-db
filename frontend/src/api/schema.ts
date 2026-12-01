@@ -4,6 +4,564 @@
  */
 
 export interface paths {
+    "/affiliates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * ノード・銘柄の詳細の、商品の欄に出すアフィリエイトの 1 件を返す。
+         * @description 選び方は旧(AffiliateController@getAffiliateData)と同じ。銘柄を指定したらその銘柄の行。指定しなければ、ノードに
+         *     有名な銘柄があればその銘柄の行、無ければノードの行。行の無いノード・銘柄、無い ID は 404(旧は 500 だった)。
+         *     返す行には、見られた時刻を残す(#250。旧に無い)。
+         */
+        get: operations["affiliate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/brands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 銘柄の一覧。名前の昇順で 1 ページずつ返す。
+         * @description 並びと絞り込みは管理画面のカクテルの一覧(#289)と同じ(旧の一覧の部品 ListComponent.vue を銘柄でも使っていた)。
+         *     名前はカタカナをひらがなに、全角の英数字を半角に、大文字を小文字にそろえて比べ、同じなら ID の順。
+         *     q は名前か英名のどこかに含むものに絞る(英名は大文字・小文字を区別しない)。
+         */
+        get: operations["brand.index"];
+        put?: never;
+        /** 銘柄を作る。名前・英名がほかの銘柄と同じなら、保存したうえで warnings に入れて返す。 */
+        post: operations["brand.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/brands/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 名前・英名の重なりの問い合わせ(#632)。銘柄の編集画面で、名前・英名を入れたそばに「同じ名前が存在しています」を出すため。
+         *     旧 DetailEditController@duplicate_check の銘柄の分の置き換え。
+         * @description 比べ方は保存の後の warnings と同じ(名前は検索用の名前で、英名はそのまま。所属によらず表の全体で比べる)。
+         *     exclude_id の銘柄(編集している銘柄)とは比べない。名前・英名は、空なら比べない(どちらか 1 つは要る)。
+         */
+        get: operations["brand.duplicates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/brands/{brand}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 編集で開く銘柄。 */
+        get: operations["brand.show"];
+        /**
+         * 銘柄を書き換える。所属を変えたときは、その銘柄を使う材料・アフィリエイトのノードもそろえる。
+         *     名前・英名がほかの銘柄と同じなら、保存したうえで warnings に入れて返す。
+         */
+        put: operations["brand.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/brands/{brand}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 銘柄の詳細を返す。基本情報・所属ノードの根からのパンくずと、銘柄の一覧 2 つ。
+         * @description 銘柄の一覧は、同じノードのほかの銘柄と、親ノードの配下で別のノードに所属する銘柄(docs/decisions/public-detail.md の決まったこと 2)。
+         *     無い銘柄は 404(旧は 500 だった。docs/decisions/brand-detail.md)。
+         */
+        get: operations["brandDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 木全体。根から一番深い段まで入れ子で、兄弟の並び順に返す。 */
+        get: operations["categories.index"];
+        put?: never;
+        /** ノードを作る。英名が同じ親の下のほかのノードと同じなら、保存したうえで warnings に入れて返す。 */
+        post: operations["categories.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/categories/{category}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 編集で開くノード。 */
+        get: operations["categories.show"];
+        /**
+         * ノードを書き換える。親を変えたときは部分木ごと移す(#122)。自分・子孫の下へ移す、役割を持つ根をほかのノードの下へ移す、
+         *     カクテルの材料・ベースが指すノードを根へ移す、祖先の有名な銘柄が部分木の外になる、のどれかなら 422 で理由を返す。
+         *     英名が同じ親の下のほかのノードと同じなら、保存したうえで warnings に入れて返す。
+         */
+        put: operations["categories.update"];
+        post?: never;
+        /**
+         * ノードを消す。子・銘柄・材料・ベース・アフィリエイトのどれかがあれば消さず、409 で理由をすべて返す。
+         * @description ほかのノード・カクテル・技法・銘柄・用語の説明文から `@n<ID>@` で参照されているときも消さず、409 で理由と参照している行を返す(#629)。
+         */
+        delete: operations["categories.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/categories/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 名前・英名の重なりの問い合わせ(#673)。ノードの編集画面で、名前・英名を入れたそばに「同じ名前が存在しています」を出すため。
+         *     旧 DetailEditController@duplicate_check のカテゴリ・ミドルの分の置き換え。
+         * @description 比べる相手は parent_id の子(送らないか空なら根どうし)のうち、exclude_id のノード(編集しているノード)のほか。
+         *     比べ方は保存の API と同じ(名前は検索用の名前で、英名はそのまま)。名前・英名は、空なら比べない(どちらか 1 つは要る)。
+         *     保存では名前の重なりは 422・英名の重なりは warnings だが、ここではどちらも warnings で返す(保存は止めない問い合わせのため)。
+         */
+        get: operations["category.duplicates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categories/{category}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * ノードの詳細を返す。基本情報・根からのパンくず・子のノード・有名な銘柄と、そのノードの配下すべて(自分を含む)の銘柄。
+         * @description 旧のカテゴリ(DetailController@category)とミドル(@middle)の詳細を、任意の深さのノードで 1 つにしたもの。
+         *     根(大元)も返す。無いノードは 404(旧は 500 だった。docs/decisions/category-detail.md)。
+         */
+        get: operations["categoryDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/cocktails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 管理画面のカクテルの一覧。公開済みか下書きのどちらかを、名前の昇順で 1 ページずつ返す。
+         * @description 名前はカタカナをひらがなに、全角の英数字を半角に、大文字を小文字にそろえて比べ、同じなら ID の順(旧の管理画面の
+         *     一覧と同じ並び)。q は名前か英名のどこかに含むものに絞る(英名は大文字・小文字を区別しない)。
+         */
+        get: operations["admin.cocktailIndex"];
+        put?: never;
+        /**
+         * カクテルを作る。下書きか公開かは is_draft で決める(docs/decisions/admin-screens.md の 1)。
+         *     別名がほかのカクテルの名前・別名と同じなら、保存したうえで warnings に入れて返す(#293)。
+         */
+        post: operations["cocktail.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/cocktails/{cocktail}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 編集で開くカクテル。下書きも返す。 */
+        get: operations["cocktail.show"];
+        /**
+         * カクテルの基本情報と材料・別名を書き換える。材料を送ったときは、送った材料に置き換え、材料から作る値(度数・材料の数・
+         *     材料の組のハッシュ)も作り直す。材料を送らなければ、今の材料と材料から作る値を残す(#720)。別名も、送らなければ今の別名を残す。
+         *     別名がほかのカクテルの名前・別名と同じなら、保存したうえで warnings に入れて返す(#293)。
+         */
+        put: operations["cocktail.update"];
+        post?: never;
+        /**
+         * カクテルを消す。材料・別名も一緒に消える(#130)。画像のファイルも消す(ほかの行が指すファイルは残す。#578)。
+         * @description ほかのカクテル・ノード・技法・銘柄・用語の説明文から `@c<ID>@` で参照されているときは消さず、409 で理由と参照している行を返す(#579)。
+         */
+        delete: operations["cocktail.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cocktails/{cocktail}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * カクテルの詳細を返す。基本情報・技法(と、それを説明する用語の ID)・グラス・氷と、材料を並び順(position)で返す。
+         *     材料ごとに、ノードの根からのパンくずと銘柄を返す。
+         * @description 下書き・無いカクテルは 404(旧は下書きも返し、無い ID は 500 だった。docs/decisions/cocktail-detail.md)。
+         */
+        get: operations["cocktailDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/cocktails/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * カクテルの編集画面の重複チェック(#129。docs/decisions/admin-screens.md の決まったこと 3)。保存は止めない。
+         * @description - same_name: 英名が同じか、検索用の名前が同じカクテル(下書きも含む。exclude_id のカクテルは除く)。exclude_id の
+         *       カクテルの保存してある材料に近い順(match の same_amount → same_ingredients → contains_all → other)、同じなら ID の順。
+         *       旧 DetailEditController@duplicate_get の置き換え
+         *     - same_recipe: exclude_id のカクテルと材料の組(recipe_signature。#82)がまったく同じカクテル(下書きも含む)を ID の順。
+         *       旧には無い。exclude_id が無い・材料の無いカクテルなら空
+         *
+         *     名前・英名は、空なら比べない(どちらか 1 つは要る)。材料は送った入力ではなく、exclude_id の保存してある材料で比べる(旧と同じ)。
+         */
+        get: operations["admin.cocktailDuplicate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/cocktail-form-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * カクテルの編集画面の選択肢(#291)。技法・グラス(用語辞典の分類「グラス」の項目)・氷を、それぞれ ID の順で返す。
+         * @description 旧は SearchController@getListForRecipe が、材料の選択肢と一緒にまとめて返していた。
+         */
+        get: operations["admin.cocktailFormOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cocktails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * カクテルを、指定した並べ方で limit 件まで返す。1 件は一覧の表(#298)の 1 行の形。
+         * @description - recent: 更新日時(updated_at)の新しい順。同じ日時なら ID の大きい順
+         *     - recommend: 評価(rate)が 3 以上のカクテルから、ランダムに選ぶ(旧 cocktailRecommend)
+         *     - random: すべてのカクテルから、ランダムに選ぶ
+         *
+         *     limit は 1〜50(省略すると 10)。sort・limit が外れていたら 422。
+         */
+        get: operations["cocktailList.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cocktails/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 公開しているカクテルの件数を返す(下書きは数えない)。 */
+        get: operations["cocktailList.count"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cocktails/latest-video": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 動画の公開日時(youtube_created_at)がいちばん新しいカクテルを返す。同じ日時なら ID の大きいもの。
+         * @description 動画(youtube)の無いカクテルは選ばない。動画のある公開のカクテルが 1 件も無ければ 404。
+         */
+        get: operations["cocktailList.latestVideo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/cocktails/{cocktail}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 公開の詳細(GET /api/cocktails/{id})と同じ形で、下書きも含めてカクテルの詳細を返す。
+         * @description 公開の API はセッションを使わないので、ログインしているかで返すものを変えられない。管理者が下書きを
+         *     公開の詳細と同じ形で確かめられるよう、管理 API に置く。
+         */
+        get: operations["admin.cocktailPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cocktails/{cocktail}/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 材料が似たカクテル(旧の「ランダムカクテル」のカクテルを起点にした形)を、ランダムの順で limit 件まで返す。
+         * @description 最初の 2 つの材料のどちらかと一致する材料を使うカクテルから選び、足りなければ材料を順に足す。下書きは返さず、
+         *     下書き・無いカクテルを指定したら 404(docs/decisions/related-cocktails.md)。
+         */
+        get: operations["cocktailRelated"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cocktails/{cocktail}/same-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 同じ名前の別のカクテルを、ID の順で返す。
+         * @description 「同じ名前」は英名(name_eng)が同じもの(旧 CocktailFactory::sameName)。下書きは返さず、下書き・無いカクテルを
+         *     指定したら 404。英名の無い(null・空の)カクテルは比べる名前が無いので 0 件(docs/decisions/cocktail-detail.md)。
+         */
+        get: operations["cocktailSameName"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cocktails/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 条件に当たるカクテルを、一覧の表の行の形で 1 ページずつ返す。当たらなければ空の data。
+         * @description 並びは `sort`・`order` で選ぶ(省くと ID の昇順)。同じ値のものは ID の昇順。値の無いもの(甘さ・評価・英名が無い、
+         *     動画が無い)は、向きによらず最後。旧は全件を返して画面で並べ替えていた(docs/search.md の「返すもの」「並べ替え(画面)」)。
+         *     最後のページより後は、空の data を返す。
+         */
+        post: operations["cocktailSearch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** ログインしている管理者を返す。 */
+        get: operations["admin.currentAdmin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/dictionaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 用語辞典の一覧。分類を ID の順に、分類ごとの用語を名前の順で返す。
+         * @description 用語の無い分類も空の並びで返す(新規の画面で分類を選べるように。旧の一覧の画面は用語の無い分類を出さなかった)。
+         */
+        get: operations["dictionaries.index"];
+        put?: never;
+        /** 用語を作る。 */
+        post: operations["dictionaries.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/dictionaries/{dictionary}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 編集で開く用語。 */
+        get: operations["dictionaries.show"];
+        /** 用語を書き換える。 */
+        put: operations["dictionaries.update"];
+        post?: never;
+        /** 用語を消す。カクテルのグラスに使われている・技法を説明する用語になっているときは消さず、409 で理由を返す。 */
+        delete: operations["dictionaries.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dictionaries/{dictionary}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 用語の詳細。用語の種類(技法・グラス・そのほか)と、技法なら技法の ID も返す(docs/decisions/dictionary.md)。
+         * @description 無い用語は 404(旧は 500 だった)。
+         */
+        get: operations["dictionaryDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dictionaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 用語辞典の一覧。分類を ID の順に、分類ごとの用語を名前の順で返す(docs/decisions/dictionary.md)。
+         * @description 用語の無い分類も、旧と同じく空の並びで返す(出すかどうかは画面が決める)。
+         */
+        get: operations["dictionaryIndex"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/hello": {
         parameters: {
             query?: never;
@@ -21,11 +579,1492 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/legacy/search-condition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 旧サイトが保存した検索条件(旧のカテゴリ・ミドル・技法の ID)を、新しいノード・技法の ID に直して返す。
+         * @description 直し方は App\Services\LegacySearchCondition。対応の無い ID などは捨て、捨てた数を dropped_count に入れる
+         *     (画面が「戻せなかった条件がある」と出すため。#175)。検索方法・かんたん検索は画面がそのまま移すので受けない。
+         */
+        post: operations["legacySearchCondition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 管理画面からログアウトする(#311)。
+         * @description セッションを捨てて CSRF のトークンも作り直すので、ログアウトの前のセッションのクッキーではもう管理 API を呼べない。
+         */
+        post: operations["admin.logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 名前で、カクテル・ノード・銘柄を種類ごとに探す。
+         * @description 英数字だけの入力なら英名(name_eng)と検索用の名前(name_search)、それ以外は検索用の名前を部分一致で探す。
+         *     空白(半角・全角)で分けた語は、どれかに当たれば一致(旧と同じ OR)。語は検索用の名前と同じ形にそろえてから
+         *     探す。下書きのカクテルと、木の根(旧の種別)は返さない。種類ごとに ID の順で、ページに分けない(旧と同じ)。
+         *
+         *     カクテルは別名(#82。旧に無い)の検索用の名前でも探す。名前では当たらず別名で当たったカクテルは、当たった別名を
+         *     matched_alias に返す(2 つ以上当たれば先に登録した方。名前で当たったカクテルは null)。
+         *
+         *     ingredient_matches は、語を材料に使うカクテル(旧のインテリジェンスサーチ。#173)。語ごとに、名前が語そのものか
+         *     語に「リキュール」(英数字だけの入力なら英名で、語に liqueur)を付けたものと完全一致するノード・銘柄を探し、
+         *     ノードならそのノードと一致する材料(配下と、根を除く祖先)を、銘柄ならその銘柄を使うカクテルを返す。
+         *     語の間は AND で、どれかの語で何も見つからなければ 0 件。
+         */
+        get: operations["nameSearch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/paraphrases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 言い換え辞書の一覧を、ID の順(足した順)で 1 ページずつ返す。
+         * @description q は、変換前・変換後・ミドルの名前のどこかに含む語(部分一致)。
+         */
+        get: operations["paraphrases.index"];
+        put?: never;
+        /** 言い換え辞書に 1 語を足す。 */
+        post: operations["paraphrases.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/paraphrases/{paraphrase}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 言い換え辞書の 1 語を返す。 */
+        get: operations["paraphrases.show"];
+        /** 言い換え辞書の 1 語を書き換える。 */
+        put: operations["paraphrases.update"];
+        post?: never;
+        /** 言い換え辞書の 1 語を消す。 */
+        delete: operations["paraphrases.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 自分のパスキーを、登録した順で返す。 */
+        get: operations["passkey.index"];
+        put?: never;
+        /**
+         * 登録を終える。navigator.credentials.create() の結果を確かめて、名前を付けて保存する。
+         * @description 登録を始めていない・チャレンジやオリジンの合わない応答、登録済みの資格情報は 422(credential のエラー)。
+         */
+        post: operations["passkey.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/passkeys/registration-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 登録を始める。ブラウザの navigator.credentials.create() に渡す options を返す。
+         * @description 登録済みのパスキーは options の excludeCredentials に載せ、同じ端末を 2 回登録させない。
+         */
+        post: operations["passkey.registrationOptions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/passkeys/{passkey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 自分のパスキーを 1 つ消す。ほかの人のパスキーは、無いものと同じく 404。
+         * @description 最後の 1 つも消せる(docs/decisions/passkey.md)。消すと、非常用のログイン URL(#115)でしか入れなくなる。
+         */
+        delete: operations["passkey.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/passkey/login-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * ログインを始める。ブラウザの navigator.credentials.get() に渡す options を返す。
+         * @description ユーザー名を入れずにログインする(端末が覚えているパスキーから選ぶ)ので、options にパスキーの一覧は載せない。
+         */
+        post: operations["passkeyLogin.options"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/passkey/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * ログインを終える。navigator.credentials.get() の結果を確かめ、そのパスキーの持ち主でログインする。
+         * @description 登録されていない・消したパスキー、チャレンジやオリジンの合わない応答は 422(credential のエラー)。
+         */
+        post: operations["passkeyLogin.login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cocktails/random": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * ノード・銘柄・ベース・技法・グラスのどれか 1 つを起点にした別のカクテルを、ランダムの順で limit 件まで返す。
+         * @description 起点は category_id・brand_id・base_id・method_id・glass_id のうち、ちょうど 1 つを送る。0 個・2 個以上を送ったら 422。
+         *     起点の 1 つ 1 つは任意のクエリに見えるが、この組の制約は OpenAPI の構造では表せないので、ここに書く。
+         *
+         *     下書きは返さない。無いノード・銘柄・ベース・グラスを指定したら、当たるものが無いので空の配列(旧と同じ)。
+         *     何が当たるかは docs/decisions/related-cocktails.md。
+         */
+        get: operations["randomCocktails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/random-walk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 行き先の種類を 1 つ選び、その中からランダムに 1 件の ID を返す。
+         * @description - cocktail: 公開しているカクテル(下書きは選ばない。旧も is_draft = 0 で絞っていた)
+         *     - category: 根でないノード。旧の行き先はカテゴリとミドルで、根(旧の種別)は選ばれなかった
+         *     - brand: すべての銘柄
+         *
+         *     選んだ種類に 1 件も無ければ 404。
+         */
+        get: operations["randomWalk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/search-form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 検索フォームに出すカテゴリの木と技法の一覧を返す。
+         * @description 木は根から一番深い段まで入れ子で返す(docs/schema.md の「検索フォーム(#95)に出す深さ」)。根も子も兄弟の並び順。
+         *     カクテルに使われているかでは絞らず、下書きのカクテルでしか使っていないノードも返す(旧の getKindsForForm も
+         *     すべてのカテゴリ・ミドルを返していた)。技法は ID の順。
+         */
+        get: operations["searchForm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 定義にある項目をすべて、定義の順で返す。秘密の項目は値を返さず、末尾 4 文字だけを返す。 */
+        get: operations["setting.index"];
+        /**
+         * 1 項目の値を書き換え、変えた人と日時を残す。value が null なら、保存した値を消して .env の値に戻す。
+         *     書き換えた後の項目を返す(秘密の項目は、一覧と同じく末尾 4 文字だけ)。
+         */
+        put: operations["setting.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/skip-words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** スキップ語をすべて、ID の順で返す(旧で 5 件。ページに分けない)。 */
+        get: operations["skip-words.index"];
+        put?: never;
+        /** スキップ語を 1 語足す。 */
+        post: operations["skip-words.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/skip-words/{skipWord}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** スキップ語を 1 語書き換える。 */
+        put: operations["skip-words.update"];
+        post?: never;
+        /** スキップ語を 1 語消す。 */
+        delete: operations["skip-words.destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-    schemas: never;
-    responses: never;
+    schemas: {
+        /** AffiliateResource */
+        AffiliateResource: {
+            category_id: number;
+            brand_id: number | null;
+            name: string;
+            display: {
+                /** @constant */
+                source: "human";
+                title: string | null;
+                price: number | null;
+                image_url: string | null;
+                detail_url: string | null;
+                fetched_at: null;
+            } | {
+                /** @constant */
+                source: "amazon";
+                title: string | null;
+                price: number | null;
+                image_url: string | null;
+                detail_url: string | null;
+                /** Format: date-time */
+                fetched_at: string | null;
+            } | {
+                /** @constant */
+                source: "rakuten";
+                title: string | null;
+                price: number | null;
+                image_url: string | null;
+                detail_url: string | null;
+                /** Format: date-time */
+                fetched_at: string | null;
+            } | null;
+            amazon: {
+                title: string | null;
+                price: number | null;
+                image_url: string | null;
+                detail_url: string | null;
+                search_url: string | null;
+                /** Format: date-time */
+                fetched_at: string | null;
+            };
+            rakuten: {
+                title: string | null;
+                price: number | null;
+                image_url: string | null;
+                detail_url: string | null;
+                search_url: string | null;
+                /** Format: date-time */
+                fetched_at: string | null;
+            };
+            human: {
+                title: string | null;
+                price: number | null;
+                image_url: string | null;
+                amazon_detail_url: string | null;
+                amazon_search_url: string | null;
+            };
+        };
+        /** App.Http.Resources.Admin.CocktailIngredientResource */
+        "App.Http.Resources.Admin.CocktailIngredientResource": {
+            /** @description 材料のノード */
+            category_id: number;
+            /** @description 銘柄。銘柄を決めない材料では null */
+            brand_id: number | null;
+            /** @description 量(整えた後の値) */
+            amount: string;
+            /** @description 任意の材料か */
+            is_optional: boolean;
+        };
+        /** App.Http.Resources.Admin.CocktailListItemResource */
+        "App.Http.Resources.Admin.CocktailListItemResource": {
+            id: number;
+            name: string;
+            name_eng: string | null;
+            is_draft: boolean;
+            updated_at: string | null;
+        };
+        /** BrandDetailResource */
+        BrandDetailResource: {
+            id: number;
+            name: string;
+            name_eng: string;
+            /** @description 度数(%) */
+            strength: number;
+            description: ({
+                /** @constant */
+                type: "text";
+                text: string;
+            } | {
+                /** @enum {string} */
+                type: "node" | "cocktail" | "brand" | "dictionary";
+                id: number;
+                text: string;
+                has_youtube: boolean;
+            })[] | null;
+            is_major: boolean;
+            is_like: boolean;
+            youtube: string | null;
+            /** Format: date-time */
+            youtube_created_at: string | null;
+            youtube_start_seconds: number | null;
+            image: string | null;
+            image_txt: string | null;
+            image_url: string | null;
+            /** Format: date-time */
+            created_at: string | null;
+            /** Format: date-time */
+            updated_at: string | null;
+            /** @description 根が先頭で、所属ノードが末尾 */
+            path: components["schemas"]["NodeRefResource"][];
+            same_node_brands: components["schemas"]["BrandSummaryResource"][];
+            parent_subtree_brands: components["schemas"]["BrandSummaryResource"][];
+        };
+        /** BrandListItemResource */
+        BrandListItemResource: {
+            id: number;
+            name: string;
+            name_eng: string;
+            category_path: {
+                id: number;
+                name: string;
+                name_eng: string;
+                is_famous_brand: boolean;
+            }[];
+            is_famous_brand: boolean;
+        };
+        /** BrandResource */
+        BrandResource: {
+            id: number;
+            category_id: number;
+            category_path: {
+                id: number;
+                name: string;
+                name_eng: string;
+                is_famous_brand: boolean;
+            }[];
+            is_famous_brand: boolean;
+            name: string;
+            name_eng: string;
+            /** @description 度数(%) */
+            strength: number;
+            description: string | null;
+            /** @description 動画 ID */
+            youtube: string | null;
+            youtube_start_hour: number | null;
+            youtube_start_minute: number | null;
+            youtube_start_second: number | null;
+            /**
+             * Format: date-time
+             * @description 動画を入れた・変えた日時
+             */
+            youtube_created_at: string | null;
+            is_major: boolean;
+            is_like: boolean;
+            image: string | null;
+            image_txt: string | null;
+            image_url: string | null;
+            updated_at: string | null;
+        };
+        /** BrandSummaryResource */
+        BrandSummaryResource: {
+            id: number;
+            name: string;
+            name_eng: string;
+            /** @description 度数(%) */
+            strength: number;
+            youtube: string | null;
+            /** @description 根が先頭で、所属ノードが末尾 */
+            path: components["schemas"]["NodeRefResource"][];
+        };
+        /** CategoryDetailResource */
+        CategoryDetailResource: {
+            id: number;
+            name: string;
+            name_eng: string;
+            description: ({
+                /** @constant */
+                type: "text";
+                text: string;
+            } | {
+                /** @enum {string} */
+                type: "node" | "cocktail" | "brand" | "dictionary";
+                id: number;
+                text: string;
+                has_youtube: boolean;
+            })[] | null;
+            is_major: boolean;
+            is_like: boolean;
+            youtube: string | null;
+            /** Format: date-time */
+            youtube_created_at: string | null;
+            youtube_start_seconds: number | null;
+            image: string | null;
+            image_txt: string | null;
+            image_url: string | null;
+            /** Format: date-time */
+            created_at: string | null;
+            /** Format: date-time */
+            updated_at: string | null;
+            /** @description 根が先頭で、このノードが末尾 */
+            path: components["schemas"]["NodeRefResource"][];
+            children: components["schemas"]["NodeRefResource"][];
+            famous_brand: components["schemas"]["BrandSummaryResource"] | null;
+            brands: components["schemas"]["BrandSummaryResource"][];
+        };
+        /** CategoryResource */
+        CategoryResource: {
+            id: number;
+            parent_id: number | null;
+            path: {
+                id: number;
+                name: string;
+            }[];
+            /** @enum {string|null} */
+            role: "soft_drink" | "other" | null;
+            /** @enum {string|null} */
+            root_role: "soft_drink" | "other" | null;
+            /**
+             * @description 有名な銘柄が必須か。required(根の役割が無い部分木)・optional(ソフトドリンク・その他)・none(根。入れられない)
+             * @enum {string}
+             */
+            famous_brand_requirement: "none" | "optional" | "required";
+            name: string;
+            name_eng: string;
+            description: string | null;
+            is_major: boolean;
+            is_like: boolean;
+            is_powder: boolean;
+            famous_brand_id: number | null;
+            famous_brand_candidates: {
+                id: number;
+                name: string;
+                name_eng: string;
+            }[];
+            children: {
+                id: number;
+                name: string;
+                name_eng: string;
+            }[];
+            brands: {
+                id: number;
+                name: string;
+                name_eng: string;
+            }[];
+            /** @description 動画 ID */
+            youtube: string | null;
+            youtube_start_hour: number | null;
+            youtube_start_minute: number | null;
+            youtube_start_second: number | null;
+            /**
+             * Format: date-time
+             * @description 動画を入れた・変えた日時
+             */
+            youtube_created_at: string | null;
+            image: string | null;
+            image_txt: string | null;
+            image_url: string | null;
+            delete_blockers: {
+                /** @enum {string} */
+                code: "children" | "brands" | "ingredients" | "base_cocktails" | "affiliates" | "referenced_by_cocktail" | "referenced_by_node" | "referenced_by_method" | "referenced_by_brand" | "referenced_by_dictionary";
+                message: string;
+                referrers?: {
+                    id: number;
+                    name: string;
+                }[];
+            }[];
+            updated_at: string | null;
+        };
+        /**
+         * CategoryRole
+         * @description カテゴリ木の根の役割(categories.role。docs/decisions/category-root-role.md。#153)。 旧は種別の ID(m_category.kind)を数字で決め打ちして判定していた。新しい木では種別が根のノードになり ID も 振り直すので、役割の名前で持つ。役割の無い根(旧の蒸留酒・醸造酒・混成酒)は null で、ここには現れない。
+         *     | |
+         *     |---|
+         *     | `soft_drink` <br/> 旧の kind 4 |
+         *     | `other` <br/> 旧の kind 5(ガーニッシュなど) |
+         * @enum {string}
+         */
+        CategoryRole: "soft_drink" | "other";
+        /** CategoryTreeItemResource */
+        CategoryTreeItemResource: {
+            id: number;
+            name: string;
+            name_eng: string;
+            role: components["schemas"]["CategoryRole"] | null;
+            root_role: components["schemas"]["CategoryRole"] | null;
+            is_major: boolean;
+            children: components["schemas"]["CategoryTreeItemResource"][];
+        };
+        /** CocktailDetailResource */
+        CocktailDetailResource: {
+            id: number;
+            name: string;
+            name_eng: string | null;
+            is_draft: boolean;
+            is_major: boolean;
+            base: components["schemas"]["NodeRefResource"];
+            method: {
+                id: number;
+                name: string;
+                name_eng: string;
+                /** @description 技法を説明する用語の ID(用語の詳細へのリンク先)。用語の無い技法では null */
+                dictionary_id: number | null;
+            };
+            /** @description グラスは用語辞典の項目なので、ID は用語の詳細へのリンク先になる */
+            glass: {
+                id: number;
+                name: string;
+                name_eng: string;
+            } | null;
+            ice: {
+                id: number;
+                name: string;
+                name_eng: string | null;
+            } | null;
+            strength: number;
+            sweet_degree: number | null;
+            rate: number | null;
+            description: ({
+                /** @constant */
+                type: "text";
+                text: string;
+            } | {
+                /** @enum {string} */
+                type: "node" | "cocktail" | "brand" | "dictionary";
+                id: number;
+                text: string;
+                has_youtube: boolean;
+            })[] | null;
+            note: ({
+                /** @constant */
+                type: "text";
+                text: string;
+            } | {
+                /** @enum {string} */
+                type: "node" | "cocktail" | "brand" | "dictionary";
+                id: number;
+                text: string;
+                has_youtube: boolean;
+            })[] | null;
+            youtube: string | null;
+            /** Format: date-time */
+            youtube_created_at: string | null;
+            youtube_start_seconds: number | null;
+            instagram: string | null;
+            image: string | null;
+            image_txt: string | null;
+            image_url: string | null;
+            /** Format: date-time */
+            created_at: string | null;
+            /** Format: date-time */
+            updated_at: string | null;
+            ingredients: components["schemas"]["CocktailIngredientResource"][];
+            /** @description 別名。登録した順 */
+            aliases: {
+                id: number;
+                name: string;
+            }[];
+            /** @description 材料の組がまったく同じ、ほかの公開しているカクテル。ID の順。一覧の表と同じ項目 */
+            same_recipe: components["schemas"]["CocktailSummaryResource"][];
+        };
+        /** CocktailDuplicateIngredientResource */
+        CocktailDuplicateIngredientResource: {
+            /** @description 材料のノード(いちばん深いノード) */
+            category_id: number;
+            category_name: string;
+            /** @description 銘柄。銘柄を決めない材料では null */
+            brand_id: number | null;
+            brand_name: string | null;
+            /** @description 量(整えた後の値) */
+            amount: string;
+            /** @description 任意の材料か */
+            is_optional: boolean;
+        };
+        /**
+         * CocktailDuplicateMatch
+         * @description 重複チェック(#129)で並べるカクテルの、編集しているカクテルとの材料の近さ。旧 DetailEditController@duplicate_get の 4 つの並び。 材料は旧のカテゴリ(根のすぐ下のノード)で比べる。ミドル・銘柄・任意かは比べない(旧と同じ)。 並べる順は、定義の順(近い順)。
+         *     | |
+         *     |---|
+         *     | `same_amount` <br/> 材料の数が同じで、どの材料も同じカテゴリ・同じ量のものがある |
+         *     | `same_ingredients` <br/> 材料の数が同じで、編集しているカクテルのカテゴリをすべて含むが、量の違う材料がある |
+         *     | `contains_all` <br/> 編集しているカクテルのカテゴリをすべて含むが、材料の数が違う |
+         *     | `other` <br/> 編集しているカクテルのカテゴリのどれかを含まない |
+         * @enum {string}
+         */
+        CocktailDuplicateMatch: "same_amount" | "same_ingredients" | "contains_all" | "other";
+        /** CocktailDuplicateResource */
+        CocktailDuplicateResource: {
+            id: number;
+            name: string;
+            name_eng: string | null;
+            method_id: number;
+            is_draft: boolean;
+            match: components["schemas"]["CocktailDuplicateMatch"];
+            description: string | null;
+            note: string | null;
+            /** @description 材料。レシピの順(position の昇順) */
+            ingredients: components["schemas"]["CocktailDuplicateIngredientResource"][];
+        };
+        /** CocktailIngredientResource */
+        CocktailIngredientResource: {
+            position: number;
+            amount: string;
+            is_optional: boolean;
+            /** @description 根が先頭で、材料のノードが末尾 */
+            path: components["schemas"]["NodeRefResource"][];
+            brand: {
+                id: number;
+                name: string;
+                name_eng: string;
+            } | null;
+        };
+        /** CocktailListItemResource */
+        CocktailListItemResource: {
+            id: number;
+            name: string;
+            name_eng: string | null;
+            is_major: boolean;
+            base: components["schemas"]["NodeRefResource"];
+            method: {
+                id: number;
+                name: string;
+                name_eng: string;
+            };
+            recipe_count: number;
+            strength: number;
+            sweet_degree: number | null;
+            rate: number | null;
+            youtube: string | null;
+            /** Format: date-time */
+            updated_at: string | null;
+        };
+        /** CocktailResource */
+        CocktailResource: {
+            id: number;
+            base_category_id: number;
+            name: string;
+            name_eng: string | null;
+            method_id: number;
+            glass_dictionary_id: number | null;
+            ice_id: number | null;
+            /** @description 度数(%)。材料から計算した値で、入力しない */
+            strength: number;
+            rate: number | null;
+            sweet_degree: number | null;
+            is_major: boolean;
+            is_draft: boolean;
+            description: string | null;
+            note: string | null;
+            youtube: string | null;
+            youtube_start_hour: number | null;
+            youtube_start_minute: number | null;
+            youtube_start_second: number | null;
+            /**
+             * Format: date-time
+             * @description 動画を入れた・変えた日時
+             */
+            youtube_created_at: string | null;
+            image: string | null;
+            image_txt: string | null;
+            image_url: string | null;
+            /** @description 材料。レシピの順(position の昇順)で、保存のときに送る形(#292) */
+            ingredients: components["schemas"]["App.Http.Resources.Admin.CocktailIngredientResource"][];
+            aliases: string[];
+            updated_at: string | null;
+        };
+        /**
+         * CocktailSearchRequest
+         * @description 条件検索(POST /api/cocktails/search)の条件(docs/search.md の「新しい条件との対応」)。
+         *
+         *     選んだノードの ID は、画面が部分木を親に畳めないと数百個になりうる(docs/decisions/search-screen.md の 3)ので、
+         *     GET のクエリではなく JSON の本文で受ける(#163 の「追記: API の形」)。
+         */
+        CocktailSearchRequest: {
+            /**
+             * @description 方式。省くと or。having(#165)は手持ちの材料(category_ids)で作れるカクテル。and(#164)は
+             *     選んだノードのまとまりの並び(category_groups)で受ける
+             * @enum {string|null}
+             */
+            mode?: "or" | "and" | "having" | null;
+            /**
+             * @description 選んだノード(or では探す材料、having では手持ちの材料)。根もよい(画面が部分木をすべて選んだときに畳んで送る。docs/search.md の「一致の定義」)
+             *     件数の上限は、認証の要らない公開 API に巨大な配列を送られて検証と検索が重くなるのを防ぐため(docs/search.md)
+             *     and はまとまりの並び(category_groups)で受けるので、送られたら黙って捨てずに弾く(空の配列も弾くため、prohibited ではなく missing)
+             */
+            category_ids?: number[];
+            /**
+             * @description 選んだノードのまとまりの並び(and。#164)。画面が「同じ親から選んだもの」を 1 つのまとまりにして送り、
+             *     まとまりごとに「どれか 1 つを使う」で探す(docs/decisions/search-screen.md の 1)。まとまりの単位は画面が決める。
+             *     and 以外で送られたら、黙って捨てずに弾く。ID の総数の上限は category_ids と同じ(after で数える)
+             */
+            category_groups?: number[][];
+            /**
+             * @description 技法(#166)。カクテルの技法がこの中にあるものに絞る。省く・null・空の配列なら、すべての技法として扱う
+             *     (旧は 1 つ以上が必須だった。docs/decisions/search-screen.md の 6)。無い技法の ID は弾かず、何にも一致しない
+             *     (旧と同じ)。件数の上限は category_ids と同じ理由
+             */
+            method_ids?: number[] | null;
+            /**
+             * @description かんたん検索(#166)。真なら、材料の数(recipe_count。docs/decisions/recipe-count.md)が 3 以下のものに絞る。
+             *     省くと絞らない(旧の画面の既定と同じ)。受ける値は旧と同じ Laravel の boolean(true・false・1・0・"1"・"0")
+             */
+            is_easy?: boolean | null;
+            /**
+             * @description 並べ替える列(#167)。省くと ID の順
+             * @enum {string|null}
+             */
+            sort?: "id" | "method" | "name" | "name_eng" | "base" | "recipe_count" | "sweet_degree" | "rate" | "strength" | "youtube" | null;
+            /**
+             * @description 向き。省くと、列ごとに旧の画面で見出しを最初に押したときの向き(甘さ・評価・度数・動画は降順、ほかは昇順)
+             * @enum {string|null}
+             */
+            order?: "asc" | "desc" | null;
+            /** @description ページ(1 から)。最後のページより後は、空の data を返す */
+            page?: number | null;
+            /** @description 1 ページの件数。省くと 50 */
+            per_page?: number | null;
+        };
+        /** CocktailSummaryResource */
+        CocktailSummaryResource: {
+            id: number;
+            name: string;
+            name_eng: string | null;
+            is_major: boolean;
+            base: components["schemas"]["NodeRefResource"];
+            method: {
+                id: number;
+                name: string;
+            };
+            recipe_count: number;
+            strength: number;
+            sweet_degree: number | null;
+            rate: number | null;
+            youtube: string | null;
+            /** Format: date-time */
+            updated_at: string | null;
+        };
+        /**
+         * ConvertLegacySearchConditionRequest
+         * @description 旧サイトが保存した検索条件を直す(POST /api/legacy/search-condition。#290)。
+         *
+         *     旧の localStorage(キー searchInstant・searchUser)の categories・middles・methods をそのまま受ける。省いたキーは
+         *     空の配列と同じに扱う。旧の画面は「全てチェック」で数百の ID を保存しうるので、本文で受ける(#163 と同じ理由)。
+         */
+        ConvertLegacySearchConditionRequest: {
+            categories?: number[];
+            middles?: number[];
+            methods?: number[];
+        };
+        /** DictionaryCategoryResource */
+        DictionaryCategoryResource: {
+            id: number;
+            name: string;
+            name_eng: string;
+            dictionaries: components["schemas"]["DictionaryRefResource"][];
+        };
+        /** DictionaryDetailResource */
+        DictionaryDetailResource: {
+            id: number;
+            name: string;
+            name_eng: string;
+            category: {
+                id: number;
+                name: string;
+                name_eng: string;
+            };
+            /** @enum {string} */
+            kind: "method" | "glass" | "other";
+            /** @description 技法の用語なら、その技法の ID(技法から探すカクテルの条件に使う)。技法でなければ null */
+            method_id: number | null;
+            description: ({
+                /** @constant */
+                type: "text";
+                text: string;
+            } | {
+                /** @enum {string} */
+                type: "node" | "cocktail" | "brand" | "dictionary";
+                id: number;
+                text: string;
+                has_youtube: boolean;
+            })[] | null;
+            youtube: string | null;
+            youtube_start_seconds: number | null;
+            image: string | null;
+            image_txt: string | null;
+            image_url: string | null;
+        };
+        /** DictionaryListCategoryResource */
+        DictionaryListCategoryResource: {
+            id: number;
+            name: string;
+            name_eng: string;
+            dictionaries: {
+                id: number;
+                name: string;
+                name_eng: string;
+            }[];
+        };
+        /** DictionaryRefResource */
+        DictionaryRefResource: {
+            id: number;
+            name: string;
+            name_eng: string;
+        };
+        /** DictionaryResource */
+        DictionaryResource: {
+            id: number;
+            /** @description 分類(製法・グラスなど) */
+            dictionary_category_id: number;
+            name: string;
+            name_eng: string;
+            description: string | null;
+            /** @description 動画 ID */
+            youtube: string | null;
+            youtube_start_hour: number | null;
+            youtube_start_minute: number | null;
+            youtube_start_second: number | null;
+            image: string | null;
+            image_txt: string | null;
+            image_url: string | null;
+            updated_at: string | null;
+        };
+        /** FormOptionResource */
+        FormOptionResource: {
+            id: number;
+            name: string;
+        };
+        /** LatestVideoCocktailResource */
+        LatestVideoCocktailResource: {
+            id: number;
+            name: string;
+            name_eng: string | null;
+            youtube: string | null;
+            /** Format: date-time */
+            youtube_created_at: string | null;
+            base: components["schemas"]["NodeRefResource"];
+            description: ({
+                /** @constant */
+                type: "text";
+                text: string;
+            } | {
+                /** @enum {string} */
+                type: "node" | "cocktail" | "brand" | "dictionary";
+                id: number;
+                text: string;
+                has_youtube: boolean;
+            })[] | null;
+        };
+        /** NameSearchBrandResource */
+        NameSearchBrandResource: {
+            id: number;
+            name: string;
+            name_eng: string;
+            volume: number;
+            youtube: string | null;
+            category: components["schemas"]["NodeRefResource"];
+            /** @description 根が先頭で、所属ノードが末尾(BrandSummaryResource の path と同じ並び) */
+            path: components["schemas"]["NodeRefResource"][];
+        };
+        /** NameSearchCocktailResource */
+        NameSearchCocktailResource: {
+            id: number;
+            name: string;
+            name_eng: string | null;
+            is_major: boolean;
+            base: components["schemas"]["NodeRefResource"];
+            method: {
+                id: number;
+                name: string;
+            };
+            recipe_count: number;
+            strength: number;
+            sweet_degree: number | null;
+            rate: number | null;
+            youtube: string | null;
+            /** Format: date-time */
+            updated_at: string | null;
+            matched_alias: string | null;
+        };
+        /** NameSearchNodeResource */
+        NameSearchNodeResource: {
+            id: number;
+            name: string;
+            name_eng: string;
+            parent: components["schemas"]["NodeRefResource"];
+            /** @description 根が先頭で、このノードが末尾(ノードの詳細の path と同じ並び) */
+            path: components["schemas"]["NodeRefResource"][];
+        };
+        /** NodeRefResource */
+        NodeRefResource: {
+            id: number;
+            name: string;
+            name_eng: string;
+        };
+        /** ParaphraseResource */
+        ParaphraseResource: {
+            id: number;
+            /** @description 変換前の名前 */
+            name: string;
+            /** @description 変換後の名前(ノードか銘柄) */
+            converted: string;
+            middle: string | null;
+            /** @description null: 指定なし / hot: 強制ホット */
+            command: string | null;
+            note: string | null;
+            resolved: {
+                path: {
+                    id: number;
+                    name: string;
+                    name_eng: string;
+                }[];
+                brand: {
+                    id: number;
+                    name: string;
+                    name_eng: string;
+                } | null;
+            } | null;
+        };
+        /** PasskeyRegistrationRequest */
+        PasskeyRegistrationRequest: {
+            name: string;
+            credential: {
+                id: string;
+                rawId: string;
+                /** @enum {string} */
+                type: "public-key";
+                response: {
+                    clientDataJSON: string;
+                    attestationObject: string;
+                    transports?: string[];
+                };
+            };
+        };
+        /** PasskeyResource */
+        PasskeyResource: {
+            id: number;
+            name: string;
+            /** @description 登録した日時。一度も使っていなければ last_used_at は null */
+            created_at: string | null;
+            last_used_at: string | null;
+        };
+        /** PasskeyVerificationRequest */
+        PasskeyVerificationRequest: {
+            credential: {
+                id: string;
+                rawId: string;
+                /** @enum {string} */
+                type: "public-key";
+                response: {
+                    clientDataJSON: string;
+                    authenticatorData: string;
+                    signature: string;
+                    userHandle?: string | null;
+                };
+            };
+            remember?: boolean;
+        };
+        /**
+         * SaveBrandRequest
+         * @description 銘柄の新規・更新(POST /api/admin/brands・PUT /api/admin/brands/{id}。#314)の入力。
+         *
+         *     旧の EditBrandValidate の規則に、長さの上限などを足したもの。画像を上げるときは multipart で送る
+         *     (PHP は PUT の multipart を読まないので、更新は POST に `_method=PUT` を付けて送る)。
+         */
+        SaveBrandRequest: {
+            /** @description 所属するノード。どの深さでもよいが、根(旧の種別)は選べない */
+            category_id: number;
+            name: string;
+            name_eng: string;
+            /** @description 度数(%)。列(decimal(4,1))に入らない値を 500 にしないよう、0〜100 に絞る */
+            strength: number;
+            /** @description 説明。保存のときに記法へ変換する(DescriptionMarkup。#287) */
+            description: string;
+            /** @description YouTube の URL か動画 ID */
+            youtube?: string | null;
+            youtube_start_hour?: number | null;
+            youtube_start_minute?: number | null;
+            youtube_start_second?: number | null;
+            is_major: boolean;
+            is_like: boolean;
+            /** @description 画像のリンクの文字と URL */
+            image_txt?: string | null;
+            /** Format: uri */
+            image_url?: string | null;
+            /**
+             * Format: binary
+             * @description Maximum file size: 5120 kilobytes.
+             */
+            image?: string | null;
+            remove_image?: boolean;
+        };
+        /**
+         * SaveCategoryRequest
+         * @description カテゴリ木のノードの新規・更新(POST /api/admin/categories・PUT /api/admin/categories/{id}。#121)の入力。
+         *
+         *     旧の EditCategoryValidate・EditMiddleValidate の規則(旧のカテゴリとミドルは同じ項目)に、長さの上限・根の役割・
+         *     親の付け替えの規則を足したもの。画像を上げるときは multipart で送る(PHP は PUT の multipart を読まないので、
+         *     更新は POST に `_method=PUT` を付けて送る)。
+         *
+         *     有名な銘柄(docs/decisions/strength.md)は、既存の銘柄を famous_brand_id で選ぶか、brand_* の欄でその場で作る。
+         *     選べるのはそのノードの部分木の銘柄だけ。必須かどうかは、親の根の役割で決まる(下の famousBrandMode())。
+         */
+        SaveCategoryRequest: {
+            /** @description 親。空(null)なら根を作る・根にする。更新で変えると、部分木ごと移す(CategoryTree::moveSubtree) */
+            parent_id: number | null;
+            role?: components["schemas"]["CategoryRole"] | null;
+            name: string;
+            name_eng: string;
+            /** @description 説明。保存のときに記法へ変換する(DescriptionMarkup。#287) */
+            description: string;
+            is_major: boolean;
+            is_like: boolean;
+            is_powder: boolean;
+            /** @description YouTube の URL か動画 ID */
+            youtube?: string | null;
+            youtube_start_hour?: number | null;
+            youtube_start_minute?: number | null;
+            youtube_start_second?: number | null;
+            /** @description 画像のリンクの文字と URL */
+            image_txt?: string | null;
+            /** Format: uri */
+            image_url?: string | null;
+            /**
+             * Format: binary
+             * @description Maximum file size: 5120 kilobytes.
+             */
+            image?: string | null;
+            remove_image?: boolean;
+            /** @description 有名な銘柄に選ぶ既存の銘柄。そのノードの部分木の銘柄だけ(下の after())。根には入れられない */
+            famous_brand_id?: number | null;
+            /** @description その場で作る銘柄(旧の brand_*)。famous_brand_id を選んだときは使わない(旧と同じ) */
+            brand_name?: string | null;
+            brand_name_eng?: string | null;
+            brand_strength?: number | null;
+            brand_description?: string | null;
+            brand_is_major?: boolean | null;
+            brand_is_like?: boolean | null;
+            brand_youtube?: string | null;
+            brand_youtube_start_hour?: number | null;
+            brand_youtube_start_minute?: number | null;
+            brand_youtube_start_second?: number | null;
+            brand_image_txt?: string | null;
+            /** Format: uri */
+            brand_image_url?: string | null;
+            /**
+             * Format: binary
+             * @description Maximum file size: 5120 kilobytes.
+             */
+            brand_image?: string | null;
+        };
+        /**
+         * SaveCocktailRequest
+         * @description カクテルの新規・更新(POST /api/admin/cocktails・PUT /api/admin/cocktails/{id}。基本情報は #291、材料は #292)の入力。
+         *
+         *     旧の EditCocktailValidate の規則に、長さの上限・ベースの規則と、材料の件数の上限・ノードと銘柄の規則を足したもの。
+         *     別名(aliases。#293)は旧に無い項目で、送ったときだけ、送った並びに置き換える(下の aliases())。
+         *     材料(ingredients)は、新規では必須で、更新では送ったときだけ、送った並びに置き換える(下の ingredients()。#720)。
+         *     画像を上げるときは multipart で送る(PHP は PUT の multipart を読まないので、更新は POST に `_method=PUT` を付けて送る)。
+         *     更新はこのクラスを継いだ UpdateCocktailRequest で受ける(OpenAPI で更新の材料を任意にするため。#721)。
+         */
+        SaveCocktailRequest: {
+            /** @description ベース。どの深さのノードでもよいが、根(旧の種別)は選べない(#153) */
+            base_category_id: number;
+            name: string;
+            name_eng: string;
+            /** @description 技法・グラス(用語辞典の分類「グラス」の項目)・氷。選択肢は GET /api/admin/cocktail-form-options */
+            method_id: number;
+            glass_dictionary_id?: number | null;
+            ice_id?: number | null;
+            /** @description 評価・甘さ(旧と同じ範囲) */
+            rate?: number | null;
+            sweet_degree?: number | null;
+            is_major: boolean;
+            /** @description 下書きとして保存するか(true)、公開するか(false)。保存のボタンで決める(docs/decisions/admin-screens.md の 1) */
+            is_draft: boolean;
+            /**
+             * @description 説明・補足。保存のときに記法へ変換する(DescriptionMarkup。#287)。
+             *     公開するときは説明が要る(旧も説明の無いカクテルは公開にならなかった。#291 の「旧との差分」)
+             */
+            description?: string | null;
+            note?: string | null;
+            /** @description YouTube の URL か動画 ID と、開始位置(時・分・秒。時の 0 は #284 の 8) */
+            youtube?: string | null;
+            youtube_start_hour?: number | null;
+            youtube_start_minute?: number | null;
+            youtube_start_second?: number | null;
+            /** @description 画像のリンクの文字と URL(#288) */
+            image_txt?: string | null;
+            /** Format: uri */
+            image_url?: string | null;
+            /**
+             * Format: binary
+             * @description Maximum file size: 5120 kilobytes.
+             */
+            image?: string | null;
+            remove_image?: boolean;
+            /**
+             * @description 材料の行(#292)。並びは配列の順で、保存のときに position を 1 から振る。新規では必須。更新では送らなければ
+             *     今の材料を残す(#720)が、キーを送ったなら空(null・空の配列。multipart の空の値は null で届く)は受けない
+             */
+            ingredients: {
+                /** @description 材料のノード。どの深さのノードでもよいが、根(旧の種別)は選べない(#153) */
+                category_id: number;
+                /** @description 銘柄。決めない材料では空。銘柄があれば、銘柄の所属ノードは、材料のノードと同じか、その子孫にする(#19・#751) */
+                brand_id?: number | null;
+                /**
+                 * @description 量。書式は確かめず、保存のときに整える(docs/decisions/admin-screens.md の決まったこと 4。旧と同じ)。
+                 *     整えた後の長さ(列の長さ)は保存のときに確かめる
+                 */
+                amount: string;
+                /** @description 任意の材料か。送らなければ任意でない(旧と同じ) */
+                is_optional?: boolean;
+            }[];
+            /**
+             * @description 別名(#293)。名前の配列で、送った並びに置き換える。送らなければ今の別名を残す。
+             *     全部消すときは空の配列(multipart では空の値の aliases。空文字は null で届く)を送る。件数の上限は MAX_ALIASES(#731)
+             */
+            aliases?: string[] | null;
+        };
+        /**
+         * SaveDictionaryRequest
+         * @description 用語の新規・更新(POST /api/admin/dictionaries・PUT /api/admin/dictionaries/{id}。#315)の入力。
+         *
+         *     旧は用語の保存を止めていた(旧 routes/web.php の「面倒なのでサポート切り」)ので、旧の規則は無い。列に合わせた
+         *     必須と長さの上限に、銘柄(#314)・カクテル(#291)と同じ YouTube・画像の規則を足したもの。
+         *     画像を上げるときは multipart で送る(PHP は PUT の multipart を読まないので、更新は POST に `_method=PUT` を付けて送る)。
+         */
+        SaveDictionaryRequest: {
+            /** @description 分類(製法・グラスなど) */
+            dictionary_category_id: number;
+            name: string;
+            name_eng: string;
+            /** @description 説明。保存のときに記法へ変換する(DescriptionMarkup。#287) */
+            description: string;
+            /** @description YouTube の URL か動画 ID */
+            youtube?: string | null;
+            youtube_start_hour?: number | null;
+            youtube_start_minute?: number | null;
+            youtube_start_second?: number | null;
+            /** @description 画像のリンクの文字と URL */
+            image_txt?: string | null;
+            /** Format: uri */
+            image_url?: string | null;
+            /**
+             * Format: binary
+             * @description Maximum file size: 5120 kilobytes.
+             */
+            image?: string | null;
+            remove_image?: boolean;
+        };
+        /**
+         * SaveParaphraseRequest
+         * @description 言い換え辞書の 1 語の追加・更新(POST /api/admin/paraphrases・PUT /api/admin/paraphrases/{id}。#316)。
+         */
+        SaveParaphraseRequest: {
+            /** @description 変換前の名前(取り込んだ材料の名前)。ほかの語と重ならない */
+            name: string;
+            /** @description 変換後の名前。ノードか銘柄の名前で、解決できないと 422 */
+            converted: string;
+            /** @description converted のノードの配下のノードの名前 */
+            middle?: string | null;
+            /**
+             * @description null: 指定なし / hot: 強制ホット(旧の画面の選択肢)
+             * @enum {string|null}
+             */
+            command?: "hot" | null;
+            note?: string | null;
+        };
+        /**
+         * SaveSkipWordRequest
+         * @description スキップ語の 1 語の追加・更新(POST /api/admin/skip-words・PUT /api/admin/skip-words/{id}。#316)。
+         */
+        SaveSkipWordRequest: {
+            /** @description 列の長さ(docs/schema.md の「skip_words」。旧 skip_db と同じ 256)まで。ほかの語と重ならない */
+            name: string;
+        };
+        /** SearchFormMethodResource */
+        SearchFormMethodResource: {
+            id: number;
+            name: string;
+        };
+        /** SearchFormNodeResource */
+        SearchFormNodeResource: {
+            id: number;
+            name: string;
+            /** @description 旧の画面の「メジャーでない項目の表示/非表示」に使う */
+            is_major: boolean;
+            root_role: components["schemas"]["CategoryRole"] | null;
+            children: components["schemas"]["SearchFormNodeResource"][];
+        };
+        /** SettingResource */
+        SettingResource: {
+            key: string;
+            label: string;
+            description: string;
+            secret: boolean;
+            /** @description 画面で保存した値か .env の値があるか(秘密の項目の「設定済み」) */
+            is_set: boolean;
+            /** @description 秘密の項目は、どこから来た値でも返さない */
+            value: string | null;
+            last_four: string | null;
+            /** @description いま効いている値の出どころ。saved: 画面で保存した値、env: .env の値、null: どちらにも無い */
+            source: string | null;
+            /** @description 最後に画面で変えた日時と人(.env に戻したときも残る)。画面で一度も変えていなければ null */
+            updated_at: string | null;
+            updated_by: {
+                id: number | null;
+                name: string | null;
+            } | null;
+        };
+        /** SkipWordResource */
+        SkipWordResource: {
+            id: number;
+            name: string;
+        };
+        /**
+         * UpdateCocktailRequest
+         * @description カクテルの更新(PUT /api/admin/cocktails/{id})の入力。規則は新規と同じ SaveCocktailRequest で、更新では材料
+         *     (ingredients)を送らなければ今の材料を残す(#720)。
+         *
+         *     新規と別のクラスにするのは、OpenAPI(Scramble)に新規と別のスキーマを出し、更新の ingredients を任意にするため(#721)。
+         *     Scramble はルートの無いところで規則を読むので、ルートのカクテルの有無ではなく、クラスで更新かを決める。
+         */
+        UpdateCocktailRequest: {
+            /** @description ベース。どの深さのノードでもよいが、根(旧の種別)は選べない(#153) */
+            base_category_id: number;
+            name: string;
+            name_eng: string;
+            /** @description 技法・グラス(用語辞典の分類「グラス」の項目)・氷。選択肢は GET /api/admin/cocktail-form-options */
+            method_id: number;
+            glass_dictionary_id?: number | null;
+            ice_id?: number | null;
+            /** @description 評価・甘さ(旧と同じ範囲) */
+            rate?: number | null;
+            sweet_degree?: number | null;
+            is_major: boolean;
+            /** @description 下書きとして保存するか(true)、公開するか(false)。保存のボタンで決める(docs/decisions/admin-screens.md の 1) */
+            is_draft: boolean;
+            /**
+             * @description 説明・補足。保存のときに記法へ変換する(DescriptionMarkup。#287)。
+             *     公開するときは説明が要る(旧も説明の無いカクテルは公開にならなかった。#291 の「旧との差分」)
+             */
+            description?: string | null;
+            note?: string | null;
+            /** @description YouTube の URL か動画 ID と、開始位置(時・分・秒。時の 0 は #284 の 8) */
+            youtube?: string | null;
+            youtube_start_hour?: number | null;
+            youtube_start_minute?: number | null;
+            youtube_start_second?: number | null;
+            /** @description 画像のリンクの文字と URL(#288) */
+            image_txt?: string | null;
+            /** Format: uri */
+            image_url?: string | null;
+            /**
+             * Format: binary
+             * @description Maximum file size: 5120 kilobytes.
+             */
+            image?: string | null;
+            remove_image?: boolean;
+            /**
+             * @description 材料の行(#292)。並びは配列の順で、保存のときに position を 1 から振る。新規では必須。更新では送らなければ
+             *     今の材料を残す(#720)が、キーを送ったなら空(null・空の配列。multipart の空の値は null で届く)は受けない
+             */
+            ingredients?: {
+                /** @description 材料のノード。どの深さのノードでもよいが、根(旧の種別)は選べない(#153) */
+                category_id: number;
+                /** @description 銘柄。決めない材料では空。銘柄があれば、銘柄の所属ノードは、材料のノードと同じか、その子孫にする(#19・#751) */
+                brand_id?: number | null;
+                /**
+                 * @description 量。書式は確かめず、保存のときに整える(docs/decisions/admin-screens.md の決まったこと 4。旧と同じ)。
+                 *     整えた後の長さ(列の長さ)は保存のときに確かめる
+                 */
+                amount: string;
+                /** @description 任意の材料か。送らなければ任意でない(旧と同じ) */
+                is_optional?: boolean;
+            }[];
+            /**
+             * @description 別名(#293)。名前の配列で、送った並びに置き換える。送らなければ今の別名を残す。
+             *     全部消すときは空の配列(multipart では空の値の aliases。空文字は null で届く)を送る。件数の上限は MAX_ALIASES(#731)
+             */
+            aliases?: string[] | null;
+        };
+        /**
+         * UpdateSettingRequest
+         * @description 設定の 1 項目の書き換え(PUT /api/admin/settings。#132)。
+         *
+         *     value を null(空の文字も、空の文字を null にするミドルウェアで null になる)にすると、保存した値を消して .env の値に戻す。
+         */
+        UpdateSettingRequest: {
+            /**
+             * @description 定義(SettingDefinitions)に無いキーは 422
+             * @enum {string}
+             */
+            key: "amazon.credential_id" | "amazon.credential_secret" | "amazon.partner_tag" | "rakuten.application_id" | "rakuten.access_key" | "rakuten.affiliate_id" | "ga4.measurement_id" | "affiliates.interval_minutes" | "affiliates.refresh_limit" | "affiliates.new_limit";
+            /** @description 省いたときに黙って .env に戻さないよう、欄は必須(null は送れる)。形は項目ごとの規則で確かめる */
+            value: string | null;
+        };
+    };
+    responses: {
+        /** @description Validation error */
+        ValidationException: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @description Errors overview. */
+                    message: string;
+                    /** @description A detailed description of each field that failed validation. */
+                    errors: {
+                        [key: string]: string[];
+                    };
+                };
+            };
+        };
+        /** @description Not found */
+        ModelNotFoundException: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @description Error overview. */
+                    message: string;
+                };
+            };
+        };
+        /** @description Validation error */
+        InvalidPasskeyException: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @description Errors overview. */
+                    message: string;
+                    /** @description A detailed description of each field that failed validation. */
+                    errors: {
+                        [key: string]: string[];
+                    };
+                };
+            };
+        };
+    };
     parameters: never;
     requestBodies: never;
     headers: never;
@@ -33,6 +2072,1174 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    affiliate: {
+        parameters: {
+            query: {
+                category_id: number;
+                brand_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `AffiliateResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AffiliateResource"];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "brand.index": {
+        parameters: {
+            query?: {
+                /** @description 名前か英名のどこかに含む語(#284 の 6。部分一致) */
+                q?: string | null;
+                page?: number | null;
+                per_page?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated set of `BrandListItemResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BrandListItemResource"][];
+                        links: {
+                            first: string | null;
+                            last: string | null;
+                            prev: string | null;
+                            next: string | null;
+                        };
+                        meta: {
+                            current_page: number;
+                            from: number | null;
+                            last_page: number;
+                            /** @description Generated paginator links. */
+                            links: {
+                                url: string | null;
+                                label: string;
+                                active: boolean;
+                            }[];
+                            /** @description Base path for paginator generated URLs. */
+                            path: string | null;
+                            /** @description Number of items shown per page. */
+                            per_page: number;
+                            /** @description Number of the last item in the slice. */
+                            to: number | null;
+                            /** @description Total number of items being paginated. */
+                            total: number;
+                        };
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "brand.store": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 送信ごとの識別子(UUID)。同じ値の再送には、保存し直さずに最初に成功した応答を返す(docs/decisions/admin-idempotency.md) */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SaveBrandRequest"];
+            };
+        };
+        responses: {
+            /** @description `BrandResource` */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BrandResource"];
+                        warnings: ({
+                            /** @constant */
+                            field: "name";
+                            /** @constant */
+                            message: "同じ名前が存在しています";
+                        } | {
+                            /** @constant */
+                            field: "name_eng";
+                            /** @constant */
+                            message: "同じ名前が存在しています";
+                        })[];
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "brand.duplicates": {
+        parameters: {
+            query?: {
+                /** @description 名前。英名と、どちらか 1 つは要る */
+                name?: string | null;
+                /** @description 英名。名前と、どちらか 1 つは要る */
+                name_eng?: string | null;
+                /** @description 編集している銘柄の ID。新規なら送らない */
+                exclude_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        warnings: ({
+                            /** @constant */
+                            field: "name";
+                            /** @constant */
+                            message: "同じ名前が存在しています";
+                        } | {
+                            /** @constant */
+                            field: "name_eng";
+                            /** @constant */
+                            message: "同じ名前が存在しています";
+                        })[];
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "brand.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `BrandResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BrandResource"];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+        };
+    };
+    "brand.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SaveBrandRequest"];
+            };
+        };
+        responses: {
+            /** @description `BrandResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BrandResource"];
+                        warnings: ({
+                            /** @constant */
+                            field: "name";
+                            /** @constant */
+                            message: "同じ名前が存在しています";
+                        } | {
+                            /** @constant */
+                            field: "name_eng";
+                            /** @constant */
+                            message: "同じ名前が存在しています";
+                        })[];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    brandDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `BrandDetailResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BrandDetailResource"];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+        };
+    };
+    "categories.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Array of `CategoryTreeItemResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CategoryTreeItemResource"][];
+                    };
+                };
+            };
+        };
+    };
+    "categories.store": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 送信ごとの識別子(UUID)。同じ値の再送には、保存し直さずに最初に成功した応答を返す(docs/decisions/admin-idempotency.md) */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SaveCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description `CategoryResource` */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CategoryResource"];
+                        warnings: [
+                            {
+                                /** @constant */
+                                field: "name_eng";
+                                /** @constant */
+                                message: "同じ名前が存在しています";
+                            }
+                        ] | string[];
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "categories.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `CategoryResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CategoryResource"];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+        };
+    };
+    "categories.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SaveCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description `CategoryResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CategoryResource"];
+                        warnings: [
+                            {
+                                /** @constant */
+                                field: "name_eng";
+                                /** @constant */
+                                message: "同じ名前が存在しています";
+                            }
+                        ] | string[];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "categories.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["ModelNotFoundException"];
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        message: "このノードは消せません";
+                        reasons: {
+                            /** @enum {string} */
+                            code: "children" | "brands" | "ingredients" | "base_cocktails" | "affiliates" | "referenced_by_cocktail" | "referenced_by_node" | "referenced_by_method" | "referenced_by_brand" | "referenced_by_dictionary";
+                            message: string;
+                            referrers?: {
+                                id: number;
+                                name: string;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    "category.duplicates": {
+        parameters: {
+            query?: {
+                /** @description 親のノードの ID。根どうしで比べるときは送らないか空にする */
+                parent_id?: number | null;
+                /** @description 名前。英名と、どちらか 1 つは要る */
+                name?: string | null;
+                /** @description 英名。名前と、どちらか 1 つは要る */
+                name_eng?: string | null;
+                /** @description 編集しているノードの ID。新規なら送らない */
+                exclude_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        warnings: ({
+                            /** @constant */
+                            field: "name";
+                            /** @constant */
+                            message: "同じ名前が存在しています";
+                        } | {
+                            /** @constant */
+                            field: "name_eng";
+                            /** @constant */
+                            message: "同じ名前が存在しています";
+                        })[];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    categoryDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `CategoryDetailResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CategoryDetailResource"];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+        };
+    };
+    "admin.cocktailIndex": {
+        parameters: {
+            query: {
+                /** @description published: 公開済み / draft: 下書き */
+                status: "published" | "draft";
+                /** @description 名前か英名のどこかに含む語(#284 の 6。部分一致) */
+                q?: string | null;
+                page?: number | null;
+                per_page?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated set of `App.Http.Resources.Admin.CocktailListItemResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["App.Http.Resources.Admin.CocktailListItemResource"][];
+                        links: {
+                            first: string | null;
+                            last: string | null;
+                            prev: string | null;
+                            next: string | null;
+                        };
+                        meta: {
+                            current_page: number;
+                            from: number | null;
+                            last_page: number;
+                            /** @description Generated paginator links. */
+                            links: {
+                                url: string | null;
+                                label: string;
+                                active: boolean;
+                            }[];
+                            /** @description Base path for paginator generated URLs. */
+                            path: string | null;
+                            /** @description Number of items shown per page. */
+                            per_page: number;
+                            /** @description Number of the last item in the slice. */
+                            to: number | null;
+                            /** @description Total number of items being paginated. */
+                            total: number;
+                        };
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "cocktail.store": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 送信ごとの識別子(UUID)。同じ値の再送には、保存し直さずに最初に成功した応答を返す(docs/decisions/admin-idempotency.md) */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SaveCocktailRequest"];
+            };
+        };
+        responses: {
+            /** @description `CocktailResource` */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CocktailResource"];
+                        warnings: {
+                            field: string;
+                            message: string;
+                            cocktail_id: number;
+                            cocktail_name: string;
+                        }[];
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "cocktail.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cocktail: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `CocktailResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CocktailResource"];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+        };
+    };
+    "cocktail.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cocktail: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["UpdateCocktailRequest"];
+            };
+        };
+        responses: {
+            /** @description `CocktailResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CocktailResource"];
+                        warnings: {
+                            field: string;
+                            message: string;
+                            cocktail_id: number;
+                            cocktail_name: string;
+                        }[];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "cocktail.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cocktail: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["ModelNotFoundException"];
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        message: "このカクテルは消せません";
+                        reasons: {
+                            /** @enum {string} */
+                            code: "cocktail" | "node" | "method" | "brand" | "dictionary";
+                            message: string;
+                            referrers: {
+                                id: number;
+                                name: string;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    cocktailDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cocktail: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `CocktailDetailResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CocktailDetailResource"];
+                    };
+                };
+            };
+        };
+    };
+    "admin.cocktailDuplicate": {
+        parameters: {
+            query?: {
+                /** @description 名前。英名と、どちらか 1 つは要る */
+                name?: string | null;
+                /** @description 英名。名前と、どちらか 1 つは要る */
+                name_eng?: string | null;
+                /** @description 編集しているカクテルの ID。新規なら送らない */
+                exclude_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        same_name: components["schemas"]["CocktailDuplicateResource"][];
+                        same_recipe: components["schemas"]["CocktailDuplicateResource"][];
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "admin.cocktailFormOptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        methods: components["schemas"]["FormOptionResource"][];
+                        glasses: components["schemas"]["FormOptionResource"][];
+                        ices: components["schemas"]["FormOptionResource"][];
+                    };
+                };
+            };
+        };
+    };
+    "cocktailList.index": {
+        parameters: {
+            query: {
+                /** @description recent: 更新の新しい順。recommend: 評価が 3 以上からランダム。random: ランダム */
+                sort: "recent" | "recommend" | "random";
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Array of `CocktailListItemResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CocktailListItemResource"][];
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "cocktailList.count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        count: number;
+                    };
+                };
+            };
+        };
+    };
+    "cocktailList.latestVideo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `LatestVideoCocktailResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LatestVideoCocktailResource"];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+        };
+    };
+    "admin.cocktailPreview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cocktail: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `CocktailDetailResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CocktailDetailResource"];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+        };
+    };
+    cocktailRelated: {
+        parameters: {
+            query: {
+                /** @description 旧と同じく必須。旧の画面は 5(材料が似たカクテル・同じベース・これを使ったカクテル)か 7(技法・グラス)を送っていた */
+                limit: number;
+            };
+            header?: never;
+            path: {
+                cocktail: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Array of `CocktailSummaryResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CocktailSummaryResource"][];
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    cocktailSameName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cocktail: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Array of `CocktailSummaryResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CocktailSummaryResource"][];
+                    };
+                };
+            };
+        };
+    };
+    cocktailSearch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CocktailSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Paginated set of `CocktailSummaryResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CocktailSummaryResource"][];
+                        links: {
+                            first: string | null;
+                            last: string | null;
+                            prev: string | null;
+                            next: string | null;
+                        };
+                        meta: {
+                            current_page: number;
+                            from: number | null;
+                            last_page: number;
+                            /** @description Generated paginator links. */
+                            links: {
+                                url: string | null;
+                                label: string;
+                                active: boolean;
+                            }[];
+                            /** @description Base path for paginator generated URLs. */
+                            path: string | null;
+                            /** @description Number of items shown per page. */
+                            per_page: number;
+                            /** @description Number of the last item in the slice. */
+                            to: number | null;
+                            /** @description Total number of items being paginated. */
+                            total: number;
+                        };
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "admin.currentAdmin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        name: string;
+                    };
+                };
+            };
+        };
+    };
+    "dictionaries.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Array of `DictionaryListCategoryResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DictionaryListCategoryResource"][];
+                    };
+                };
+            };
+        };
+    };
+    "dictionaries.store": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 送信ごとの識別子(UUID)。同じ値の再送には、保存し直さずに最初に成功した応答を返す(docs/decisions/admin-idempotency.md) */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SaveDictionaryRequest"];
+            };
+        };
+        responses: {
+            /** @description `DictionaryResource` */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DictionaryResource"];
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "dictionaries.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The dictionary ID */
+                dictionary: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DictionaryResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DictionaryResource"];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+        };
+    };
+    "dictionaries.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The dictionary ID */
+                dictionary: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SaveDictionaryRequest"];
+            };
+        };
+        responses: {
+            /** @description `DictionaryResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DictionaryResource"];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "dictionaries.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The dictionary ID */
+                dictionary: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["ModelNotFoundException"];
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        message: "この用語は消せません";
+                        reasons: {
+                            /** @enum {string} */
+                            code: "glass" | "method";
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    dictionaryDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dictionary: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DictionaryDetailResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DictionaryDetailResource"];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+        };
+    };
+    dictionaryIndex: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Array of `DictionaryCategoryResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["DictionaryCategoryResource"][];
+                    };
+                };
+            };
+        };
+    };
     hello: {
         parameters: {
             query?: never;
@@ -53,6 +3260,613 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    legacySearchCondition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ConvertLegacySearchConditionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        category_ids: number[];
+                        method_ids: number[];
+                        dropped_count: number;
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "admin.logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    nameSearch: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cocktails: components["schemas"]["NameSearchCocktailResource"][];
+                        nodes: components["schemas"]["NameSearchNodeResource"][];
+                        brands: components["schemas"]["NameSearchBrandResource"][];
+                        ingredient_matches: components["schemas"]["CocktailSummaryResource"][];
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "paraphrases.index": {
+        parameters: {
+            query?: {
+                q?: string | null;
+                page?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginated set of `ParaphraseResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ParaphraseResource"][];
+                        links: {
+                            first: string | null;
+                            last: string | null;
+                            prev: string | null;
+                            next: string | null;
+                        };
+                        meta: {
+                            current_page: number;
+                            from: number | null;
+                            last_page: number;
+                            /** @description Generated paginator links. */
+                            links: {
+                                url: string | null;
+                                label: string;
+                                active: boolean;
+                            }[];
+                            /** @description Base path for paginator generated URLs. */
+                            path: string | null;
+                            /** @description Number of items shown per page. */
+                            per_page: number;
+                            /** @description Number of the last item in the slice. */
+                            to: number | null;
+                            /** @description Total number of items being paginated. */
+                            total: number;
+                        };
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "paraphrases.store": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 送信ごとの識別子(UUID)。同じ値の再送には、保存し直さずに最初に成功した応答を返す(docs/decisions/admin-idempotency.md) */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveParaphraseRequest"];
+            };
+        };
+        responses: {
+            /** @description `ParaphraseResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ParaphraseResource"];
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "paraphrases.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paraphrase ID */
+                paraphrase: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `ParaphraseResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ParaphraseResource"];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+        };
+    };
+    "paraphrases.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paraphrase ID */
+                paraphrase: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveParaphraseRequest"];
+            };
+        };
+        responses: {
+            /** @description `ParaphraseResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ParaphraseResource"];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "paraphrases.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paraphrase ID */
+                paraphrase: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["ModelNotFoundException"];
+        };
+    };
+    "passkey.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Array of `PasskeyResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PasskeyResource"][];
+                    };
+                };
+            };
+        };
+    };
+    "passkey.store": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyRegistrationRequest"];
+            };
+        };
+        responses: {
+            /** @description `PasskeyResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PasskeyResource"];
+                    };
+                };
+            };
+            422: components["responses"]["InvalidPasskeyException"];
+        };
+    };
+    "passkey.registrationOptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        options: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    "passkey.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The passkey ID */
+                passkey: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["ModelNotFoundException"];
+        };
+    };
+    "passkeyLogin.options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        options: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+    };
+    "passkeyLogin.login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyVerificationRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        id: number;
+                        name: string;
+                    };
+                };
+            };
+            422: components["responses"]["InvalidPasskeyException"];
+        };
+    };
+    randomCocktails: {
+        parameters: {
+            query: {
+                limit: number;
+                category_id?: number;
+                brand_id?: number;
+                base_id?: number;
+                method_id?: number;
+                glass_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Array of `CocktailSummaryResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CocktailSummaryResource"][];
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    randomWalk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        type: "cocktail" | "category" | "brand";
+                        id: number;
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+        };
+    };
+    searchForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        categories: components["schemas"]["SearchFormNodeResource"][];
+                        methods: components["schemas"]["SearchFormMethodResource"][];
+                    };
+                };
+            };
+        };
+    };
+    "setting.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Array of `SettingResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SettingResource"][];
+                    };
+                };
+            };
+        };
+    };
+    "setting.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSettingRequest"];
+            };
+        };
+        responses: {
+            /** @description `SettingResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SettingResource"];
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "skip-words.index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Array of `SkipWordResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SkipWordResource"][];
+                    };
+                };
+            };
+        };
+    };
+    "skip-words.store": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description 送信ごとの識別子(UUID)。同じ値の再送には、保存し直さずに最初に成功した応答を返す(docs/decisions/admin-idempotency.md) */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveSkipWordRequest"];
+            };
+        };
+        responses: {
+            /** @description `SkipWordResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SkipWordResource"];
+                    };
+                };
+            };
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "skip-words.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The skip word ID */
+                skipWord: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveSkipWordRequest"];
+            };
+        };
+        responses: {
+            /** @description `SkipWordResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SkipWordResource"];
+                    };
+                };
+            };
+            404: components["responses"]["ModelNotFoundException"];
+            422: components["responses"]["ValidationException"];
+        };
+    };
+    "skip-words.destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The skip word ID */
+                skipWord: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["ModelNotFoundException"];
         };
     };
 }

@@ -2,7 +2,7 @@ name: deploy
 
 on:
   push:
-    branches: [main]
+    branches: [release]
   workflow_dispatch:
 
 permissions:
@@ -13,31 +13,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
   deploy:
+    needs: test
+    # 手動実行でも release 以外のブランチからはデプロイしない
+    if: github.ref == 'refs/heads/release'
     runs-on: ubuntu-latest
     env:
       APP_DIR: cocktail-db
     steps:
       - uses: actions/checkout@v7
+        with:
+          # 依存ライブラリのインストールで動くコードに、リポジトリのトークンを渡さない
+          persist-credentials: false
 
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
           tools: composer:v2
-
-      - name: Install backend (with dev, for the OpenAPI check)
-        working-directory: backend
-        run: |
-          composer install --no-interaction --prefer-dist
-          cp .env.example .env
-          php artisan key:generate
-
-      # BE の変更で API の形が変わったのに openapi.json を更新し忘れていたら止める(FE の型がずれるため)
-      - name: Check OpenAPI is up to date
-        working-directory: backend
-        run: |
-          php artisan scramble:export --path=../openapi/openapi.json
-          git diff --exit-code -- ../openapi/openapi.json
 
       - uses: actions/setup-node@v7
         with:
@@ -51,10 +46,9 @@ jobs:
           npm ci
           npm run build
 
-      - name: Reinstall backend without dev dependencies
+      - name: Install backend without dev dependencies
         working-directory: backend
         run: |
-          rm .env
           composer install --no-interaction --prefer-dist --no-dev --optimize-autoloader
 
       - name: Set up SSH
@@ -64,23 +58,34 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           echo "${{ vars.MIXHOST_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
 
-      # .env と storage(ログ・セッション)はサーバー側のものを残す
+      # .env と storage(ログ・セッション・アップロードした画像)はサーバー側のものを残す。
+      # public/storage は storage:link が作るリンクで、手元のビルドには無いので、--delete で消させない
       - name: Upload with rsync
         run: |
           rsync -az --delete \
             --exclude '.env' \
             --exclude 'storage/' \
+            --exclude 'public/storage' \
             --exclude 'public/.well-known/' \
             --exclude 'tests/' \
             -e "ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes" \
             backend/ "${{ secrets.MIXHOST_SSH_USER }}@${{ secrets.MIXHOST_SSH_HOST }}:~/${APP_DIR}/"
 
-      - name: Prepare storage and cache config
+      - name: Prepare storage, migrate and cache config
         run: |
           ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "${{ secrets.MIXHOST_SSH_USER }}@${{ secrets.MIXHOST_SSH_HOST }}" "
             set -e
             cd ~/${APP_DIR}
             mkdir -p storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
+            # 画像を /storage/<ファイル名> で配信するためのリンク(public/storage → storage/app/public)。
+            # 既にあれば作らずに 0 で終わる
+            php artisan storage:link
+            # 本番の新 DB(.env の DB_*)にマイグレーションを流す(#77。deploy-env.yml と同じ)。旧サイトは旧 DB で動いているので、
+            # 切り替えの前は、利用者のいない新 DB の表を最新にするだけ。設定のキャッシュは rsync の --delete で消えているので、.env の値で流れる
+            php artisan migrate --force
+            # 設定のキャッシュ(bootstrap/cache/config.php)には .env の値が平文で入るので、ほかのユーザーに読ませない(deploy-env.yml と同じ。#782)。
+            # storage のディレクトリは Web サーバーが静的に配信するので、mkdir より後で絞る
+            umask 077
             php artisan optimize
           "
 
