@@ -16,7 +16,7 @@
 # ワークフローを起動できる権限(actions: write。deploy.yml も起動できてしまう)は、通知を呼ぶジョブだけに渡す。
 # 読ませる issue の中身は、動かす前に書き出した信頼する人のものだけ(trusted-context.sh。コメントをその場で読める gh issue view は渡さない。#498)
 #
-# 必要な secret: CLAUDE_CODE_OAUTH_TOKEN_<CLAUDE_ACCOUNT の値>(`claude setup-token` で作る)。使うアカウントはリポジトリ変数 CLAUDE_ACCOUNT で選び、アカウントごとに secret を 1 つ作る。Claude の GitHub App をこのリポジトリに入れておく
+# 必要な secret: CLAUDE_CODE_OAUTH_TOKEN(`claude setup-token` で作る)。Claude の GitHub App をこのリポジトリに入れておく
 name: 人の判断を issue に反映する
 
 on:
@@ -85,7 +85,7 @@ jobs:
         id: claude
         if: steps.live.outputs.open == 'true' && steps.trust.outputs.held != 'true'
         with:
-          claude_code_oauth_token: ${{ secrets[format('CLAUDE_CODE_OAUTH_TOKEN_{0}', vars.CLAUDE_ACCOUNT)] }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # 人の判断を issue の本文に写すだけの軽いタスクなので、利用枠の減りの少ないモデルで動かす(リポジトリ変数 CLAUDE_LIGHT_MODEL で変えられる)
           claude_args: |
             --max-turns 40

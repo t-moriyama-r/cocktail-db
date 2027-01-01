@@ -53,7 +53,7 @@
 # 直して push した後の再レビューの依頼は、Claude Code ではなく notify-* のジョブが .github/scripts/request-review.sh で出す。
 # CodeRabbit はボットの「@coderabbitai review」に応じないので、オーナーの PAT で書く(#227)
 #
-# 必要な secret: CLAUDE_CODE_OAUTH_TOKEN_<CLAUDE_ACCOUNT の値>(`claude setup-token` で作る)。使うアカウントはリポジトリ変数 CLAUDE_ACCOUNT で選び、アカウントごとに secret を 1 つ作る。Claude の GitHub App をこのリポジトリに入れておく。
+# 必要な secret: CLAUDE_CODE_OAUTH_TOKEN(`claude setup-token` で作る)。Claude の GitHub App をこのリポジトリに入れておく。
 # CODERABBIT_REQUEST_TOKEN(オーナーの fine-grained PAT。このリポジトリの Pull requests: write)
 name: AI レビュー対応
 
@@ -209,7 +209,7 @@ jobs:
         id: claude
         if: steps.target.outputs.skip != 'true' && steps.trust.outputs.held != 'true'
         with:
-          claude_code_oauth_token: ${{ secrets[format('CLAUDE_CODE_OAUTH_TOKEN_{0}', vars.CLAUDE_ACCOUNT)] }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: |
             --max-turns 60
             --allowedTools "Read,Edit(./**),Write(./**),Glob,Grep,Bash(git status:*),Bash(git diff),Bash(git diff --stat),Bash(git diff --name-only),Bash(git diff --check),Bash(git diff --cached),Bash(git diff --cached --stat),Bash(git diff --cached --name-only),Bash(git diff HEAD),Bash(git diff -- *),Bash(git diff --cached -- *),Bash(git diff HEAD -- *),Bash(git log --oneline -30),Bash(git log --oneline -30 -- *),Bash(git log -p -5 -- *),Bash(git show HEAD),Bash(git show --stat HEAD),Bash(git show HEAD -- *),Bash(git ls-files:*),Bash(git rev-parse:*),Bash(git add:*),Bash(git rm:*),Bash(git mv:*),Bash(git restore:*),Bash(git commit:*),Bash(git merge:*),Bash(git checkout --ours:*),Bash(git checkout --theirs:*),Bash(git push),Bash(git push origin HEAD),Bash(git push origin HEAD:${{ steps.pr.outputs.head }}),Bash(gh pr diff ${{ env.PR }}),Bash(gh pr diff ${{ env.PR }} --name-only),Bash(gh pr checks ${{ env.PR }}),Bash(gh pr comment ${{ env.PR }} --body:*),Bash(gh pr comment ${{ env.PR }} --body-file:*),Bash(gh pr edit ${{ env.PR }} --add-label needs-human),Bash(gh pr edit ${{ env.PR }} --add-label needs-local),Bash(gh pr edit ${{ env.PR }} --add-label needs-manual),Bash(gh pr edit ${{ env.PR }} --remove-label ai-in-actions),Bash(gh pr edit ${{ env.PR }} --remove-label needs-approval),Bash(bash ${{ runner.temp }}/ai-dev/agent-write.sh:*)"
@@ -565,7 +565,7 @@ jobs:
         id: claude
         if: steps.branch.outputs.run
         with:
-          claude_code_oauth_token: ${{ secrets[format('CLAUDE_CODE_OAUTH_TOKEN_{0}', vars.CLAUDE_ACCOUNT)] }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # github-actions[bot]: ai-claude-review.yml が GITHUB_TOKEN で呼んだとき
           allowed_bots: coderabbitai,coderabbitai[bot],github-actions,github-actions[bot]
           # 指摘への対応は回数が多く、大半は小さな直しなので、利用枠の減りの少ないモデルで動かす(リポジトリ変数 CLAUDE_LIGHT_MODEL で変えられる)。
