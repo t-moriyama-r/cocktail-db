@@ -200,6 +200,8 @@ jobs:
           AMAZON_CREDENTIAL_SECRET: ${{ secrets.AMAZON_CREDENTIAL_SECRET }}
           AMAZON_PARTNER_TAG: ${{ secrets.AMAZON_PARTNER_TAG }}
           RAKUTEN_AFFILIATE_ID: ${{ secrets.RAKUTEN_AFFILIATE_ID }}
+          # サイト全体の Basic 認証を、サーバーの設定に加えてアプリでも確かめる(SiteBasicAuth。#853)
+          SITE_BASIC_AUTH: ${{ secrets.BASIC_AUTH }}
           LEGACY_DB_DATABASE: ${{ secrets.LEGACY_DB_DATABASE }}
           LEGACY_DB_USERNAME: ${{ secrets.LEGACY_DB_USERNAME }}
           LEGACY_DB_PASSWORD: ${{ secrets.LEGACY_DB_PASSWORD }}
@@ -215,7 +217,7 @@ jobs:
           set -o pipefail
           # 標準入力は行で区切るので、改行を含む値は送れない。.env の単一引用符の中は展開されないので、単一引用符を含む値も書けない
           case "$DB_PASSWORD" in *$'\n'*) echo "::error::DB のパスワードに改行が入っている"; exit 1;; esac
-          optional_names="AMAZON_CREDENTIAL_ID AMAZON_CREDENTIAL_SECRET AMAZON_PARTNER_TAG RAKUTEN_AFFILIATE_ID"
+          optional_names="SITE_BASIC_AUTH AMAZON_CREDENTIAL_ID AMAZON_CREDENTIAL_SECRET AMAZON_PARTNER_TAG RAKUTEN_AFFILIATE_ID"
           if [ -n "$LEGACY_DB_DATABASE" ]; then
             optional_names="$optional_names LEGACY_DB_HOST LEGACY_DB_PORT LEGACY_DB_DATABASE LEGACY_DB_USERNAME LEGACY_DB_PASSWORD"
           fi
@@ -286,7 +288,8 @@ jobs:
             set -e
             cd ~
             if [ -e ${DOC_ROOT} ] && [ ! -L ${DOC_ROOT} ]; then mv ${DOC_ROOT} ${DOC_ROOT}.bak-\$(date +%Y%m%d%H%M%S); fi
-            ln -sfn ~/${APP_DIR}/public ${DOC_ROOT}
+            # もう正しいリンクなら触らない(デプロイのたびに張り直さない)
+            if [ \"\$(readlink ${DOC_ROOT} || true)\" != \"\$HOME/${APP_DIR}/public\" ]; then ln -sfn ~/${APP_DIR}/public ${DOC_ROOT}; fi
           "
 
       - name: Smoke test
@@ -294,9 +297,16 @@ jobs:
           BASIC_AUTH: ${{ secrets.BASIC_AUTH }}
           APP_URL: ${{ inputs.app_url }}
         run: |
-          # Basic 認証が効いていること(資格情報なしでは 401)
-          status=$(curl -s -o /dev/null -w '%{http_code}' "$APP_URL/")
-          [ "$status" = 401 ] || { echo "::error::資格情報なしで $status が返った(401 のはず)"; exit 1; }
+          # Basic 認証が効いていること(資格情報なしでは 401)。サーバーの設定とアプリ(SiteBasicAuth)のどちらが返しても閉じている。
+          # サーバーの設定が返していなければ、閉じてはいるので落とさず、警告で知らせる(realm で見分ける)
+          for path in / /up /api/hello; do
+            headers=$(curl -s -o /dev/null -D - "$APP_URL$path")
+            status=$(awk 'NR == 1 { print $2 }' <<<"$headers")
+            [ "$status" = 401 ] || { echo "::error::資格情報なしで $path が $status を返した(401 のはず)"; exit 1; }
+            if grep -qi '^www-authenticate:.*cocktail-db app' <<<"$headers"; then
+              echo "::warning::$path の 401 は、サーバーの設定ではなくアプリが返した(README の「dev 環境・stg 環境」)"
+            fi
+          done
           curl -fsS -u "$BASIC_AUTH" "$APP_URL/up" > /dev/null
           curl -fsS -u "$BASIC_AUTH" "$APP_URL/api/hello"
 
