@@ -41,7 +41,7 @@ concurrency:
 jobs:
   rerun:
     # edited は、向き先が変わったときだけ(タイトル・本文の編集では動かない)
-    if: github.event_name != 'pull_request_target' || github.event.changes.base
+    if: github.event_name != 'pull_request' || github.event.changes.base
     runs-on: ubuntu-latest
     permissions:
       contents: read

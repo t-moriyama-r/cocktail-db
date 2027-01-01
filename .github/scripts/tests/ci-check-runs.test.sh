@@ -124,7 +124,7 @@ $(run notify 14 completed failure),$(run other 15 in_progress null)]" \
 		'pending=|failed=|names=backend,evidence-gate'
 	check_workflow_list TC-855-06 'pull_request で動くワークフローのうち、開発の仕組みに数えないのは CI と release-tag だけ' \
 		'branch-flow.yml,evidence-gate.yml,release-tag.yml,test.yml'
-	check_no_target TC-855-07 'pull_request_target で動くワークフローが無い(公開リポジトリでは起動に失敗する)'
+	check_no_target TC-855-07 'ワークフローの on・式に pull_request_target が残っていない(公開リポジトリでは起動に失敗する)'
 
 	echo "passed: $PASSED, failed: $FAILED"
 	[ "$FAILED" -eq 0 ]
@@ -222,7 +222,10 @@ check_workflow_list() {
 	result "$id" "$title" "$expected" "$actual"
 }
 
-check_no_target() { result "$1" "$2" '' "$(workflows_on pull_request_target | paste -sd, -)"; }
+# コメントのほかの行(on・if・ref などの式)に pull_request_target が残っているファイル。on だけ書き換えて式に残すと、if がいつも真になる
+check_no_target() {
+	result "$1" "$2" '' "$(cd "$HERE/../../workflows" && grep -E '^[^#]*pull_request_target' -- *.yml | cut -d: -f1 | sort -u | paste -sd, -)"
+}
 
 # check_fails <ID> <名前> <失敗させる API(fail- の後ろ)> [チェック]
 check_fails() {
