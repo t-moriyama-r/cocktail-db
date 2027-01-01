@@ -7,12 +7,14 @@
 # ほかの PR の回のログも読めてしまうので、動かす前にこのスクリプトでその PR の head の回の分だけを書き出し、それを読ませる(RC-02。#591)。
 #
 # - 回は、そのコミット(head_sha)で動いた Actions の実行。ワークフローごとにいちばん新しい回だけを見る(流し直す前の古い失敗を読ませない)
-# - PR の上で動く開発の仕組みのワークフロー(pull_request_target・pull_request_review などで動くもの)は CI ではないので見ない
-#   (除くイベントは ci-check-runs.sh と同じ)
+# - PR の上で動く開発の仕組みのワークフロー(pr-status.yml・ai-review-loop.yml など)は CI ではないので見ない
+#   (決め方は automation-runs.jq。ci-check-runs.sh と同じ)
 # - 失敗とみなす conclusion は failure・timed_out・startup_failure
 # - 1 つの回のログは、末尾の MAX_LINES 行だけにする(長すぎると読み切れない。失敗の原因はたいてい末尾にある)
 # - 回の一覧を読めないときは失敗で終わる(「失敗した回は無い」と取り違えない)。1 つの回のログを読めないときは、その旨を書いて続ける
 set -euo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 MAX_LINES=${MAX_LINES:-3000}
 
@@ -21,8 +23,9 @@ head=$2
 out=$3
 
 runs=$(gh api --paginate --slurp "repos/$repo/actions/runs?head_sha=$head&per_page=100")
-failed=$(jq -c '[.[].workflow_runs[]
-    | select(.event | IN("pull_request_target", "pull_request_review", "pull_request_review_comment", "issue_comment", "workflow_run") | not)]
+failed=$(jq -c -L "$HERE" 'include "automation-runs";
+  [.[].workflow_runs[]
+    | select(automation | not)]
   | group_by(.workflow_id)
   | map(max_by(.created_at))
   | map(select(.conclusion | IN("failure", "timed_out", "startup_failure")))

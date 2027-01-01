@@ -8,14 +8,15 @@ name: evidence-capture
 # 撮れなかったら needs-local を残して何が撮れなかったかをコメントする(#601)。
 #
 # 起こし方は 2 つ(#601 でオーナーが案A に決めた)
-# - PR に needs-local が付いたとき(pull_request_target の labeled)。いまも needs-local が付いていて、信頼する人・bot の
+# - PR に needs-local が付いたとき(pull_request の labeled)。いまも needs-local が付いていて、信頼する人・bot の
 #   いちばん新しい手元に頼むコメントが kind=evidence のときだけ撮る(push・other の頼みでは撮らない。evidence-target.sh)
 # - workflow_dispatch(PR の番号を渡す)
 # どちらでも、開いていない PR・フォークからの PR・昇格の PR(staging・release 向け)では撮らない。
+# コンフリクトしている PR では pull_request の回が作られないので、ラベルでは起きない(コンフリクトを解いてから workflow_dispatch で起こす)。
 # GITHUB_TOKEN で付けたラベルはワークフローを起こさないので、Actions の中から頼んだときは workflow_dispatch で起こす
 # (ai-review-loop.yml・ai-draft-sweep.yml は、Claude Code を動かさない後ろのジョブが evidence-kick.sh で起こす。#686)。
 #
-# pull_request_target でも PR のコードを動かすのは capture ジョブだけで、そのジョブには書き込みの権限も Secret も渡さない
+# PR のコードを動かすのは capture ジョブだけで、そのジョブには書き込みの権限も Secret も渡さない
 # (workflow_dispatch のときと同じ)。起こすきっかけを広げた分、撮る前に gate ジョブが untrusted-hold.sh で、PR と閉じる issue に
 # 信頼しない人の書いたものが無いかを確かめ、あれば撮らずに止める(URL を並べたコメントと needs-human。CLAUDE.md の手順 8。#494)。
 # 確かめるための読み取りに失敗したときも撮らず、needs-local を残して読めなかったことを report がコメントする(#688)
@@ -36,7 +37,7 @@ on:
         required: true
         type: number
   # checkout するのは既定のブランチの .github/scripts と、capture ジョブの PR のコード(書き込みの権限の無いジョブ)だけ
-  pull_request_target:
+  pull_request:
     types: [labeled]
 
 permissions: {}
@@ -81,7 +82,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           NUMBER: ${{ inputs.number || github.event.pull_request.number }}
-          LABELED: ${{ github.event_name == 'pull_request_target' && '--labeled' || '' }}
+          LABELED: ${{ github.event_name == 'pull_request' && '--labeled' || '' }}
         run: |
           set -euo pipefail
           rc=0

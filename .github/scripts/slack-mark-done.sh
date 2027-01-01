@@ -33,7 +33,7 @@ slack_mark_done() {
 	fi
 
 	# 「済」は見た目の印なので、Slack 側の失敗(権限の不足など)でジョブを失敗にしない。
-	# pull_request_target で動くので、失敗すると PR のチェックが赤くなり、自動マージが止まる
+	# PR の上(pull_request)で動くので、失敗すると PR のチェックが赤くなり、自動マージが止まる
 	local opened channel asks
 	if ! opened=$(slack_form conversations.open --data-urlencode "users=$SLACK_NOTIFY_USER"); then
 		echo "::warning::Slack の DM を開けなかったので、「済」を付けなかった"

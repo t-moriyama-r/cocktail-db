@@ -73,7 +73,7 @@ concurrency:
 `actions/checkout` は既定で、ジョブのトークンを `.git/config` に書き残す。その後に動くもの(依存のインストールスクリプト・PR 側のスクリプト・Claude Code)がトークンを読めて、ジョブの書き込みの権限を使える。
 
 - checkout には `persist-credentials: false` を付ける。push が要るジョブだけ外し、外す理由をコメントに書く
-- 書き込みの権限を持つジョブ(`pull_request_target`・`pull_request_review` など)で、PR 側のコードを checkout して動かさない。スクリプトは既定のブランチから取る
+- 書き込みの権限を持つジョブ(`pull_request`・`pull_request_review` などで動く `pr-status.yml`・`ai-auto-merge.yml` など)で、PR 側のコードを checkout して動かさない。スクリプトは既定のブランチから取る
 
 ```yaml
 # 良い: 既定のブランチのスクリプトだけを取り、トークンを残さない(ai-auto-merge.yml)
