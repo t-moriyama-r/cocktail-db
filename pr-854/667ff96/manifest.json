@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "before": "d886955eab96f4b3024f24990db12991457f9622",
+  "after": "667ff96a430e7ea238a0f18ac5570356335d3e78",
+  "items": [
+    {
+      "id": "01-command",
+      "kind": "command",
+      "cases": [
+        "TC-853-02",
+        "TC-853-03"
+      ],
+      "note": "資格情報なしの列が、修正前は 200、修正後は 401 になること。ありの列は、どちらも 200 のまま",
+      "seed": {
+        "before": "E2eSeeder",
+        "after": "E2eSeeder"
+      },
+      "files": [
+        "01-command-before.png",
+        "01-command-after.png",
+        "01-command-compare.png"
+      ]
+    }
+  ]
+}
