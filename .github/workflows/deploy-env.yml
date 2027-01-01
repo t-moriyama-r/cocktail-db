@@ -152,11 +152,10 @@ jobs:
           php-version: '8.4'
           tools: composer:v2
 
+      # npm のキャッシュは使わない。既定のブランチで動くほかのワークフローが書いたキャッシュを、サーバーに出すビルドに混ぜないため(#851)
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
 
       - name: Build frontend into backend/public/spa
         working-directory: frontend
