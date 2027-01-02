@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# untrusted-hold.sh のテスト(TC-494-15〜・TC-688-01〜)。gh を、決まった値を返す偽物に差し替えて流す。GitHub には触らない。
+# untrusted-hold.sh のテスト(TC-494-15〜・TC-688-01〜・TC-863-21〜)。gh を、決まった値を返す偽物に差し替えて流す。GitHub には触らない。
 # 信頼しないものの見分け方は untrusted-comments.test.sh で確かめるので、ここでは止めるか・頼むコメントとラベルだけを見る。
 #
 # 使い方: .github/scripts/tests/untrusted-hold.test.sh
@@ -100,6 +100,14 @@ main() {
 	expect TC-688-03 '信頼しないものがあるとき(通常の保留)は、読めなかった(3)ではなく 1 で終わる' "$RC|$(posts)" '1|comments,labels:needs-human'
 
 	echo
+	# 呼ぶ側の手順を、終わりのコードだけを返す偽物の untrusted-hold.sh で流す
+	local wf
+	for wf in ai-decision-loop.yml ai-review-loop.yml; do
+		expect TC-863-21 "$wf: 0(動かしてよい)なら、そのまま進む" "$(trust_step "$wf" 0)" '0|'
+		expect TC-863-22 "$wf: 1(信頼しないものがある)なら、失敗にせずに見送る" "$(trust_step "$wf" 1)" '0|held=true'
+		expect TC-863-23 "$wf: 3(読めなかった)なら、動かさずに失敗で終わる(返信が残っていることを次の手順で知らせる)" "$(trust_step "$wf" 3)" '3|held=true'
+	done
+
 	echo "passed: $PASSED, failed: $FAILED"
 	[ "$FAILED" -eq 0 ]
 }
@@ -141,6 +149,23 @@ reset() {
 	rm -f "$FAKE"/calls "$FAKE"/api-fails "$FAKE"/kind-fails "$FAKE"/pr-view-fails "$FAKE"/hold-read-fails "$FAKE"/out "$FAKE"/err "$FAKE"/posts "$FAKE"/posted-body \
 		"$FAKE"/comments-* "$FAKE"/hold-comments-* "$FAKE"/closing-* "$FAKE"/issue-only-*
 	: >"$FAKE/calls"
+}
+
+# ワークフローの「信頼しない人が書いたものが無いか確かめる」手順(id: trust)を取り出して流し、「<終わりのコード>|<出した値>」を出す
+trust_step() {
+	local dir="$FAKE/step" rc=0
+	rm -rf "$dir"
+	mkdir -p "$dir/.github/scripts" "$dir/.ai-dev/.github/scripts"
+	echo "exit $2" | tee "$dir/.github/scripts/untrusted-hold.sh" >"$dir/.ai-dev/.github/scripts/untrusted-hold.sh"
+	awk '
+		/^        id: trust$/ { on = 1; next }
+		on && /^        run: \|$/ { body = 1; next }
+		body && /^          / { print; next }
+		body { exit }
+	' "$HERE/../../workflows/$1" >"$dir/step.sh"
+	: >"$dir/output"
+	(cd "$dir" && REPO=o/r PR=7 ISSUE=7 GITHUB_OUTPUT="$dir/output" bash -e step.sh >/dev/null 2>&1) || rc=$?
+	echo "$rc|$(cat "$dir/output")"
 }
 
 issue_only() { touch "$FAKE/issue-only-$1"; }

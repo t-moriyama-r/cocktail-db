@@ -198,10 +198,11 @@ jobs:
           # PR のコメントは第三者も書ける。force push・別ブランチへの push・ブランチの削除をツールの許可で防ぐため、git は使うサブコマンドと push 先に絞る。
           # git grep は -O<コマンド> でどんなコマンドも動かせるので渡さない(衝突の印は Grep で探す)。
           # diff・log・show は --output=<ファイル> で作業ディレクトリの外に書けるので、オプションを固定した形だけを渡す(理由は ai-review-loop.yml の resume と同じ)。
+          # 構文の確かめは、ファイル名だけを受け取る syntax-check.sh を通す(確かめる種類を足すときは、そのスクリプトに足す)。
           # Edit・Write は作業ディレクトリの中(./**)だけ。gh pr view・gh issue view(コメントをその場で読める)は渡さない(#498)
           claude_args: |
             --max-turns 60
-            --allowedTools "Read,Edit(./**),Write(./**),Glob,Grep,Bash(git merge:*),Bash(git diff),Bash(git diff --stat),Bash(git diff --name-only),Bash(git diff --name-only --diff-filter=U),Bash(git diff --check),Bash(git diff --cached),Bash(git diff --cached --stat),Bash(git diff --cached --name-only),Bash(git diff HEAD),Bash(git diff -- *),Bash(git diff --cached -- *),Bash(git diff HEAD -- *),Bash(git log ${{ env.BASE }}..HEAD -- *),Bash(git log HEAD..${{ env.BASE }} -- *),Bash(git log --oneline -30),Bash(git log --oneline -30 -- *),Bash(git log -p -5 -- *),Bash(git show HEAD),Bash(git show --stat HEAD),Bash(git show HEAD -- *),Bash(git status:*),Bash(git ls-files:*),Bash(git rev-parse:*),Bash(git checkout --ours:*),Bash(git checkout --theirs:*),Bash(git add:*),Bash(git commit:*),Bash(git push origin HEAD:${{ matrix.pr.branch }}),Bash(gh pr diff ${{ env.PR }}),Bash(gh pr diff ${{ env.PR }} --name-only),Bash(gh pr comment ${{ env.PR }} --body:*),Bash(gh pr comment ${{ env.PR }} --body-file:*),Bash(gh pr edit ${{ env.PR }} --add-label needs-human),Bash(gh pr edit ${{ env.PR }} --add-label needs-local),Bash(bash -n:*),Bash(php -l:*)"
+            --allowedTools "Read,Edit(./**),Write(./**),Glob,Grep,Bash(git merge:*),Bash(git diff),Bash(git diff --stat),Bash(git diff --name-only),Bash(git diff --name-only --diff-filter=U),Bash(git diff --check),Bash(git diff --cached),Bash(git diff --cached --stat),Bash(git diff --cached --name-only),Bash(git diff HEAD),Bash(git diff -- *),Bash(git diff --cached -- *),Bash(git diff HEAD -- *),Bash(git log ${{ env.BASE }}..HEAD -- *),Bash(git log HEAD..${{ env.BASE }} -- *),Bash(git log --oneline -30),Bash(git log --oneline -30 -- *),Bash(git log -p -5 -- *),Bash(git show HEAD),Bash(git show --stat HEAD),Bash(git show HEAD -- *),Bash(git status:*),Bash(git ls-files:*),Bash(git rev-parse:*),Bash(git checkout --ours:*),Bash(git checkout --theirs:*),Bash(git add:*),Bash(git commit:*),Bash(git push origin HEAD:${{ matrix.pr.branch }}),Bash(gh pr diff ${{ env.PR }}),Bash(gh pr diff ${{ env.PR }} --name-only),Bash(gh pr comment ${{ env.PR }} --body:*),Bash(gh pr comment ${{ env.PR }} --body-file:*),Bash(gh pr edit ${{ env.PR }} --add-label needs-human),Bash(gh pr edit ${{ env.PR }} --add-label needs-local),Bash(bash ${{ runner.temp }}/ai-dev/syntax-check.sh:*)"
           prompt: |
             リポジトリ ${{ github.repository }} の PR #${{ env.PR }}(ブランチ `${{ matrix.pr.branch }}`)が develop とコンフリクトしている。
             develop のコミット ${{ env.BASE }} を取り込んで、コンフリクトを解消してほしい。
@@ -227,7 +228,7 @@ jobs:
                下の「手元に頼む」をする
                ワークフローのファイルでも、上に当たらない衝突は解消してよい(develop にもうある変更を取り込むことで、ワークフローを新しく変えることではない)
             4. 解消したら確かめる: `git diff --check`、衝突の印(<<<<<<< ・======= ・>>>>>>> )が残っていないこと(Grep で `^(<<<<<<<|>>>>>>>) ` を探す)、
-               触ったファイルの構文(シェルは `bash -n`、PHP は `php -l`。JSON は Read で読んで確かめる)
+               触ったファイルの構文(`bash ${{ runner.temp }}/ai-dev/syntax-check.sh <ファイル>...`。シェル・PHP・JavaScript・JSON を確かめられる。ほかの種類は Read で読んで確かめる)
             5. `issue-<issue 番号>: develop を取り込み、コンフリクトを解消(<ファイル>)` でコミットし、本文に `Refs #<issue 番号>` を書く
                (issue 番号はブランチ名 issue-<番号>-… から)。`git push origin HEAD:${{ matrix.pr.branch }}` で push する。
                force push はしない。push が拒否されたら(その間に誰かが push した)、何もせずに終える

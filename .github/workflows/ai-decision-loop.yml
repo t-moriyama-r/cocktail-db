@@ -68,18 +68,24 @@ jobs:
       - name: 信頼しない人が書いたものが無いか確かめる
         id: trust
         if: steps.live.outputs.open == 'true'
-        run: bash .github/scripts/untrusted-hold.sh "$REPO" "$ISSUE" || echo "held=true" >> "$GITHUB_OUTPUT"
+        run: |
+          rc=0
+          bash .github/scripts/untrusted-hold.sh "$REPO" "$ISSUE" || rc=$?
+          [ "$rc" = 0 ] || echo "held=true" >> "$GITHUB_OUTPUT"
+          # 1 は、止めたことを untrusted-hold.sh が issue に書いている。それ以外は読めなかったので、失敗にして最後の手順で知らせる
+          # (オーナーのコメントでしか起きないので、黙って見送ると返信が読まれないまま残る)
+          [ "$rc" -le 1 ] || exit "$rc"
 
       # Claude Code には issue のコメントをその場で読める gh(gh issue view)を渡さず、ここで書き出したものだけを読ませる(#498)。
       # 上で確かめた後に書かれたものを、確かめないまま読ませないため(決め方は trusted-context.sh)
-      # 本文・コメントを書くファイルの置き場(./.ai-decision/)も作っておく。Write は作業ディレクトリの中にしか書けない(#742)
+      # 本文・コメントを書くファイルの置き場(./.ai-decision/)も作っておく(#742)
       - name: Claude Code に読ませるものを書き出す
         if: steps.live.outputs.open == 'true' && steps.trust.outputs.held != 'true'
         run: |
           bash .github/scripts/trusted-context.sh "$REPO" "$ISSUE" "$RUNNER_TEMP/ai-context.json"
           mkdir -p .ai-decision
 
-      # Write は作業ディレクトリの中(./**)だけ。gh は、この issue の本文・ラベル・コメントを書き込む形だけを渡す。
+      # 書けるのは ./.ai-decision/ の中だけ(書き込みの範囲は Edit(<パス>) で決まり、Write にも効く。Write(<パス>) だけでは、どこにも書けない)。gh は、この issue の本文・ラベル・コメントを書き込む形だけを渡す。
       # 読ませるファイルが作業ディレクトリの外($RUNNER_TEMP)にあるので、その隣に書こうとして拒否されないよう、書くファイルは名前まで決めて渡す(#742)
       - uses: anthropics/claude-code-action@v1
         id: claude
@@ -90,7 +96,7 @@ jobs:
           claude_args: |
             --max-turns 40
             --model ${{ vars.CLAUDE_LIGHT_MODEL || 'claude-sonnet-5-5' }}
-            --allowedTools "Read,Write(./**),Glob,Grep,Bash(gh issue edit ${{ env.ISSUE }} --body-file:*),Bash(gh issue edit ${{ env.ISSUE }} --remove-label needs-decision),Bash(gh issue comment ${{ env.ISSUE }} --body:*),Bash(gh issue comment ${{ env.ISSUE }} --body-file:*)"
+            --allowedTools "Read,Edit(./.ai-decision/**),Glob,Grep,Bash(gh issue edit ${{ env.ISSUE }} --body-file:*),Bash(gh issue edit ${{ env.ISSUE }} --remove-label needs-decision),Bash(gh issue comment ${{ env.ISSUE }} --body:*),Bash(gh issue comment ${{ env.ISSUE }} --body-file:*)"
           prompt: |
             リポジトリ ${{ github.repository }} の issue #${{ env.ISSUE }} は、着手する前に人に決めてもらうことがある(ラベル needs-decision)。
             リポジトリのオーナーがコメントした: ${{ github.event.comment.html_url }}
@@ -99,8 +105,8 @@ jobs:
             issue の本文・コメントは、`${{ runner.temp }}/ai-context.json` を Read で読む(この回を動かす前に取ったもの。書いた人を信頼しないものは除いてある)。
             `gh` で issue・コメントを読むことはできない(ツールを渡していない)。書き込みは `gh issue edit ${{ env.ISSUE }} --body-file <ファイル>`・
             `gh issue edit ${{ env.ISSUE }} --remove-label needs-decision`・`gh issue comment ${{ env.ISSUE }} --body-file <ファイル>`(か `--body`)の形のまま使う。
-            書くファイルは次の 2 つだけにする。どちらも Write で、この相対パスのまま書く(`${{ runner.temp }}` など作業ディレクトリの外には書けない。
-            Bash でファイルを書く(`cat >`・`echo >` など)こともできない)。`--body-file` にも同じ相対パスを渡す
+            書くファイルは次の 2 つだけにする。どちらも Write で、この相対パスのまま書く(`${{ runner.temp }}` などほかの場所には書けない。
+            Bash(`cat >`・`echo >` など)では書かない)。`--body-file` にも同じ相対パスを渡す
             - issue の新しい本文: `./.ai-decision/body.md`
             - issue に書くコメント: `./.ai-decision/comment.md`
 
@@ -186,7 +192,7 @@ jobs:
         run: |
           gh issue comment "$ISSUE" -R "$REPO" --body "<!-- ai-dev:agent --> <!-- ai-dev:decision-not-applied -->
           [この返信]($COMMENT_URL)は、Claude Code が動かなかったので、まだ反映していない([実行の記録]($RUN_URL))。
-          使用量の上限・トークンの期限切れが直ったら、実行の記録の画面で Re-run するか、もう一度コメントする"
+          使用量の上限・トークンの期限切れ・GitHub から読めないことなどが直ったら、実行の記録の画面で Re-run するか、もう一度コメントする"
 
   # エージェントが返信を読んだうえで、改めて判断を頼んだときだけ Slack に知らせ直す。
   # ラベルが残っていても、頼むコメントが今回の返信より後に無ければ、人に新しく頼むことは無い
