@@ -13,11 +13,15 @@ set -uo pipefail
 
 [ $# -gt 0 ] || { echo '使い方: syntax-check.sh <ファイル>...' >&2; exit 2; }
 
+ROOT=$(realpath "${GITHUB_WORKSPACE:-$PWD}")
+
 check() {
   # 先頭の - をオプションと読ませないよう、相対パスには ./ を付ける
   local file=$1
   [[ $file == /* ]] || file="./$file"
   if [ ! -f "$file" ]; then echo "ファイルが無い: $1" >&2; return 1; fi
+  # 誤りの知らせには中身の行が出るので、作業ディレクトリの外のファイル(外を指すリンクも)は見ない
+  if [[ $(realpath "$file") != "$ROOT"/* ]]; then echo "作業ディレクトリの外のファイルは確かめない: $1" >&2; return 1; fi
   case "$file" in
     *.sh) bash -n "$file" ;;
     *.php) php -l "$file" ;;

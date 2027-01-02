@@ -2,7 +2,7 @@
 #
 # ai-review-loop.yml の Claude Code(resume・review のジョブ)に許すツールのテスト(TC-507-xx)。
 # ワークフローの --allowedTools をそのまま取り出し、PR をマージできるもの(gh api・gh pr merge など)が無いこと、
-# いまの対応(コメント・ラベルの付け外し・agent-write.sh でのスレッドへの返信・解決・本文の書き換え)に要るものが残っていることを確かめる。
+# いまの対応(ラベルの付け外し・agent-write.sh でのコメント・スレッドへの返信・解決・本文の書き換え・コミット)に要るものが残っていることを確かめる。
 # GitHub には触らない。
 #
 # 許すツールを足すときは、ここの ALLOWED_GH(gh のコマンド)か AGENT_WRITE を同じ PR で直す(黙って広げさせないため)。
@@ -27,18 +27,16 @@ PASSED=0
 ALLOWED_GH='Bash(gh pr diff ${{ env.PR }})
 Bash(gh pr diff ${{ env.PR }} --name-only)
 Bash(gh pr checks ${{ env.PR }})
-Bash(gh pr comment ${{ env.PR }} --body:*)
-Bash(gh pr comment ${{ env.PR }} --body-file:*)
 Bash(gh pr edit ${{ env.PR }} --add-label needs-human)
 Bash(gh pr edit ${{ env.PR }} --add-label needs-local)
 Bash(gh pr edit ${{ env.PR }} --add-label needs-manual)
 Bash(gh pr edit ${{ env.PR }} --remove-label ai-in-actions)
 Bash(gh pr edit ${{ env.PR }} --remove-label needs-approval)'
 # Claude Code に許す git のコマンド(この形のままだけを許す。git config:*・git <alias>:* を許すと、alias の !… でどんなコマンドも動かせる)
-ALLOWED_GIT='Bash(git add:*)
-Bash(git checkout --ours:*)
-Bash(git checkout --theirs:*)
-Bash(git commit:*)
+ALLOWED_GIT='Bash(git add -- *)
+Bash(git add --chmod=+x -- *)
+Bash(git checkout --ours -- *)
+Bash(git checkout --theirs -- *)
 Bash(git diff -- *)
 Bash(git diff --cached -- *)
 Bash(git diff --cached --name-only)
@@ -53,24 +51,29 @@ Bash(git diff)
 Bash(git log --oneline -30 -- *)
 Bash(git log --oneline -30)
 Bash(git log -p -5 -- *)
-Bash(git ls-files:*)
-Bash(git merge:*)
+Bash(git ls-files -- *)
+Bash(git ls-files)
+Bash(git merge --abort)
+Bash(git merge --no-commit origin/develop)
 Bash(git push origin HEAD)
 Bash(git push origin HEAD:${{ steps.pr.outputs.head }})
 Bash(git push)
-Bash(git restore:*)
-Bash(git rev-parse:*)
-Bash(git rm:*)
+Bash(git restore -- *)
+Bash(git restore --staged -- *)
+Bash(git rev-parse HEAD)
+Bash(git rm -- *)
+Bash(git rm -r -- *)
 Bash(git show --stat HEAD)
 Bash(git show HEAD -- *)
 Bash(git show HEAD)
 Bash(git status:*)'
 AGENT_WRITE='Bash(bash ${{ runner.temp }}/ai-dev/agent-write.sh:*)'
 # Bash 以外に許すツール
-ALLOWED_OTHER='Read
+ALLOWED_OTHER='Read(./**)
+Read(/${{ runner.temp }}/ai-context.json)
 Edit(./**)
-Glob
-Grep'
+Glob(./**)
+Grep(./**)'
 
 main() {
 	expect TC-507-01 'Claude Code に --allowedTools を渡すのは resume・review の 2 か所だけで、ジョブごとに 1 つ' \
@@ -80,29 +83,29 @@ main() {
 		"$(entries "$WORKFLOW" resume review | grep -c '^Bash(gh api')" '0'
 
 	expect TC-507-03 'resume・review に PR をマージできるコマンド(gh pr merge・/merge)を許さない' \
-		"$(entries "$WORKFLOW" resume review | grep -v '^Bash(git merge:\*)$' | grep -ci 'merge')" '0'
+		"$(entries "$WORKFLOW" resume review | grep -v '^Bash(git merge --\(no-commit origin/develop\|abort\))$' | grep -ci 'merge')" '0'
 
 	expect TC-507-04 'resume・review に許す gh・bash のコマンドは決まった形だけで、gh:*・gh pr:*・curl などの広い形が無い' \
 		"$(bad_entries "$WORKFLOW" resume)|$(bad_entries "$WORKFLOW" review)" '|'
 
-	expect TC-507-05 'いまの対応に要るツール(コメント・ラベルの付け外し・agent-write.sh)は、resume・review の両方に残っている' \
+	expect TC-507-05 'いまの対応に要るツール(ラベルの付け外し・agent-write.sh)は、resume・review の両方に残っている' \
 		"$(missing_entries "$WORKFLOW" resume)|$(missing_entries "$WORKFLOW" review)" '|'
 
-	expect TC-507-06 'agent-write.sh が呼ぶ gh api は、GraphQL(返信・解決・スレッドの PR の確かめ)と、対象の PR の読み取り・本文の PATCH だけ' \
-		"$(gh_api_calls "$AGENT_WRITE_SH")" '-X PATCH repos/$REPO/pulls/$PR|-X PATCH repos/$REPO/pulls/$PR|graphql|graphql|graphql|repos/$REPO/pulls/$PR'
+	expect TC-507-06 'agent-write.sh が呼ぶ gh api は、GraphQL(返信・解決・スレッドの PR の確かめ)と、対象の PR・issue へのコメントと、その本文の読み取り・PATCH だけ' \
+		"$(gh_api_calls "$AGENT_WRITE_SH")" '$ITEM|-X PATCH $ITEM|-X PATCH $ITEM|graphql|graphql|graphql|repos/$REPO/issues/$NUMBER/comments'
 
 	expect TC-507-08 'agent-write.sh の GraphQL の操作は、スレッドへの返信と解決だけ(mergePullRequest などが無い)' \
 		"$(graphql_ops "$AGENT_WRITE_SH")" 'addPullRequestReviewThreadReply|resolveReviewThread'
 
 	# 確かめ方が空振りしていないこと(広げた形を書き足すと、上の確かめで見つかること)
 	local widened="$WORK/widened.yml"
-	sed -e 's#--allowedTools "Read,#--allowedTools "Read,Bash(gh api:*),Bash(gh pr merge ${{ env.PR }}:*),Bash(gh pr:*),Bash(curl:*),#' "$WORKFLOW" >"$widened"
+	sed -e 's#--allowedTools "#--allowedTools "Bash(gh api:*),Bash(gh pr merge ${{ env.PR }}:*),Bash(gh pr:*),Bash(curl:*),#' "$WORKFLOW" >"$widened"
 	expect TC-507-07 'gh api・gh pr merge・gh pr:*・curl を足した形は、resume・review のどちらでも見つかる' \
-		"$(entries "$widened" resume review | grep -c '^Bash(gh api')|$(entries "$widened" resume review | grep -v '^Bash(git merge:\*)$' | grep -ci 'merge')|$(bad_entries "$widened" resume | tr '\n' ' ')" \
+		"$(entries "$widened" resume review | grep -c '^Bash(gh api')|$(entries "$widened" resume review | grep -v '^Bash(git merge --\(no-commit origin/develop\|abort\))$' | grep -ci 'merge')|$(bad_entries "$widened" resume | tr '\n' ' ')" \
 		'2|2|Bash(gh api:*) Bash(gh pr merge ${{ env.PR }}:*) Bash(gh pr:*) Bash(curl:*) '
 
 	local aliased="$WORK/aliased.yml" merging="$WORK/merging.sh"
-	sed -e 's#--allowedTools "Read,#--allowedTools "Read,Bash(git config:*),Bash(git publish:*),#' "$WORKFLOW" >"$aliased"
+	sed -e 's#--allowedTools "#--allowedTools "Bash(git config:*),Bash(git publish:*),#' "$WORKFLOW" >"$aliased"
 	sed -e 's/resolveReviewThread(input/mergePullRequest(input/' "$AGENT_WRITE_SH" >"$merging"
 	expect TC-507-09 'git config・git publish を足した形と、GraphQL を mergePullRequest に替えた形は見つかる' \
 		"$(bad_entries "$aliased" resume | tr '\n' ' ')|$(graphql_ops "$merging")" \

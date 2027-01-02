@@ -53,13 +53,19 @@ main() {
 	run bad.php bad.js
 	expect TC-863-24 'PHP・JavaScript の誤りも見つける' "$RC|$(grep -c '^NG' out)" '1|2'
 
+	mkdir -p inside
+	printf 'if true\nSECRET_LINE )\n' >outside.sh
+	ln -s ../outside.sh inside/link.sh
+	ROOT_DIR="$WORK/inside" run outside.sh inside/link.sh "$WORK/inside/../outside.sh"
+	expect TC-868-17 '作業ディレクトリの外のファイル(外を指すリンクも)は確かめず、中身も出さない' "$RC|$(grep -c '^NG' out)|$(grep -c SECRET_LINE out)" '1|3|0'
+
 	echo "passed: $PASSED, failed: $FAILED"
 	[ "$FAILED" -eq 0 ]
 }
 
 run() {
 	RC=0
-	bash "$SCRIPT" "$@" >out 2>err || RC=$?
+	GITHUB_WORKSPACE=${ROOT_DIR:-$WORK} bash "$SCRIPT" "$@" >out 2>err || RC=$?
 }
 
 expect() {

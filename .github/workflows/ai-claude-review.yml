@@ -117,7 +117,8 @@ jobs:
           # 書けるのは結果を置く ./.ai-review/ の中だけ(書き込みの範囲は Edit(<パス>) で決まり、Write にも効く)
           claude_args: |
             --max-turns 60
-            --allowedTools "Read,Glob,Grep,Edit(./.ai-review/**),Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD),Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD --stat),Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD -- *),Bash(git log origin/${{ steps.pr.outputs.base }}..HEAD),Bash(git log origin/${{ steps.pr.outputs.base }}..HEAD -- *),Bash(git log -p origin/${{ steps.pr.outputs.base }}..HEAD -- *)"
+            --allowedTools "Read(./**),Glob(./**),Grep(./**),Edit(./.ai-review/**),Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD),Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD --stat),Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD -- *),Bash(git log origin/${{ steps.pr.outputs.base }}..HEAD),Bash(git log origin/${{ steps.pr.outputs.base }}..HEAD -- *),Bash(git log -p origin/${{ steps.pr.outputs.base }}..HEAD -- *)"
+            --disallowedTools "Read(./.git/**),Edit(./.git/**),Bash(git remote:*),Bash(git ls-remote:*),Bash(git config:*)"
           prompt: |
             リポジトリ ${{ github.repository }} の PR #${{ env.PR }} を、コードレビュアーとしてレビューする。
             ${{ env.REASON_TEXT }}ので、その代わり。
@@ -186,6 +187,8 @@ jobs:
       - name: PR にレビューを付ける
         run: |
           mark='<!-- ai-dev:agent --> <!-- ai-dev:claude-review -->'
+          # レビューに紛れたトークンの形の文字列は伏せる(形は agent-write.sh の SECRET_SHAPE と同じ。秘密鍵の見出しは引用することがあるので除く。#868)
+          sed -i -E 's/gh[oprsu]_[A-Za-z0-9_]{30,}|github_pat_[A-Za-z0-9_]{30,}|sk-ant-[A-Za-z0-9_-]{20,}/(トークンとみられる文字列を伏せた)/g' review.json
           jq -e '(.summary | type == "string") and (.comments | type == "array")' review.json >/dev/null \
             || { echo "review.json の形が違う"; cat review.json; exit 1; }
           n=$(jq '.comments | length' review.json)
