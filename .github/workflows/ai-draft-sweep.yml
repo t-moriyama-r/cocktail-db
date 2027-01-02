@@ -20,7 +20,7 @@
 # GITHUB_TOKEN で ready にしても ai-auto-merge.yml の ready_for_review は起きないが、
 # CodeRabbit のレビュー・コメントで ai-auto-merge.yml が起きるので、マージの流れはそのまま続く
 #
-# 必要な secret: CLAUDE_CODE_OAUTH_TOKEN_<CLAUDE_ACCOUNT の値>(`claude setup-token` で作る)。使うアカウントはリポジトリ変数 CLAUDE_ACCOUNT で選び、アカウントごとに secret を 1 つ作る。Claude の GitHub App をこのリポジトリに入れておく
+# 必要な secret: CLAUDE_CODE_OAUTH_TOKEN(`claude setup-token` で作る)。Claude の GitHub App をこのリポジトリに入れておく
 name: 落ちた draft の PR を引き継ぐ
 
 on:
@@ -181,7 +181,7 @@ jobs:
         id: claude
         if: steps.live.outputs.run
         with:
-          claude_code_oauth_token: ${{ secrets[format('CLAUDE_CODE_OAUTH_TOKEN_{0}', vars.CLAUDE_ACCOUNT)] }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # App のトークンは既定で contents・pull_requests・issues しか持たないため、ワークフローのファイルを直して push できるよう workflows も要求する
           additional_permissions: |
             workflows: write

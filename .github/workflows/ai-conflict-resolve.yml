@@ -21,7 +21,7 @@
 # Claude Code は PR のコード・コメントを読むので、そのジョブにはワークフローを起動できる権限(actions: write)を渡さない。
 # 読ませる PR・issue の中身は、動かす前に書き出した信頼する人のものだけ(trusted-context.sh。コメントをその場で読める gh は渡さない。#498)
 #
-# 必要な secret: CLAUDE_CODE_OAUTH_TOKEN_<CLAUDE_ACCOUNT の値>(ai-review-loop.yml と同じ)。Claude の GitHub App をこのリポジトリに入れておく。
+# 必要な secret: CLAUDE_CODE_OAUTH_TOKEN(ai-review-loop.yml と同じ)。Claude の GitHub App をこのリポジトリに入れておく。
 # CODERABBIT_REQUEST_TOKEN(ci-rerun.sh が CI の回の無い PR を開き直すのと、request-review.sh が CodeRabbit にレビューを頼むのに使う。ci-rerun.yml・review-on-push.yml と同じ)
 name: コンフリクトを解消する
 # PR の番号を付けて起こした回は、名前の末尾に「#<番号>」を付ける。patrol-kick.sh は、これの付いた回を全 PR の見回りに数えない
@@ -189,7 +189,7 @@ jobs:
         id: claude
         if: steps.live.outputs.go
         with:
-          claude_code_oauth_token: ${{ secrets[format('CLAUDE_CODE_OAUTH_TOKEN_{0}', vars.CLAUDE_ACCOUNT)] }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # App のトークンは既定で contents・pull_requests・issues しか持たないため、ワークフローのファイルの衝突を解消して push できるよう workflows も要求する
           additional_permissions: |
             workflows: write
