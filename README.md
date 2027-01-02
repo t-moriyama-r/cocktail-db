@@ -161,6 +161,7 @@ Basic 認証で閉じた確認用の環境が 2 つある。中身は `.github/w
 - 流れは本番と同じ(テスト → FE のビルド → rsync → `.env` → `storage:link` → `migrate` → `optimize` → 動作確認)。ただし dev は、最初のテストを流さない(`deploy-dev.yml` の `run_tests: false`。develop に入るコミットは PR の CI で通しているため。#535)。rsync は本番と同じく `public/storage`(`storage:link` が作る画像のリンク)を消さない。動作確認では、資格情報なしで 401 になることも確かめる
 - `.env` はデプロイのたびに Secret から作り直す(手で直さない)。`APP_KEY` だけは初回にサーバーで作ったものを使い続ける
 - Basic 認証の資格情報は dev と stg で同じ。ユーザーは cPanel の「ディレクトリのプライバシー」(`public_html/cocktail-db-dev`・`public_html/cocktail-db-stg`)で足す・消す。ドキュメントルートの 1 つ上にかけているので、デプロイで消えない
+- 同じ資格情報を、アプリでも確かめる(`App\Http\Middleware\SiteBasicAuth`。デプロイが Secret から `.env` の `SITE_BASIC_AUTH` に書く。本番・手元では空で、何もしない)。アプリを通らない静的なファイル(ビルドした JS・CSS、`/storage` の画像)は、サーバーの設定だけで閉じている。デプロイの動作確認は、401 をサーバーの設定ではなくアプリが返したとき、警告を出す
 
 GitHub 側に要る設定(本番の `MIXHOST_*` も使う):
 
