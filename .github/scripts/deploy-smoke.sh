@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# dev・stg のデプロイの動作確認(#865)。資格情報なしでは 401 で閉じていること、資格情報があればアプリが応えることを見る
+# デプロイの動作確認。dev・stg(#865)は、資格情報なしでは 401 で閉じていること、資格情報があればアプリが応えることを見る。
+# 本番(#866)は閉じていないので、アプリが応えることだけを見る
 #
 # 使い方:
-#   BASIC_AUTH=<ユーザー名>:<パスワード> deploy-smoke.sh check <APP_URL>
+#   BASIC_AUTH=<ユーザー名>:<パスワード> deploy-smoke.sh check <APP_URL>   dev・stg
+#   deploy-smoke.sh check-public <APP_URL>                                  本番
 #   deploy-smoke.sh verdict <サーバーの上の check の終了コード> <GitHub Actions からの check の終了コード>
 #
-# check の終了コード: 0 = 通った / 1 = 閉じていないか、アプリが応えない / 2 = 使い方の誤り
+# check・check-public の終了コード: 0 = 通った / 1 = 閉じていない(check だけ)か、アプリが応えない / 2 = 使い方の誤り
 #                     4 = 確かめられなかった(サーバー会社のボット確認のページが返った・つながらなかった)
 # verdict の終了コード: 0 = 通してよい / 1 = 落とす
 #
@@ -16,14 +18,20 @@
 # 資格情報は curl の引数に書かず(ほかのユーザーから見える)、標準入力の設定で渡す。返ってきた中身はログに出さない
 set -euo pipefail
 
-USAGE='使い方: BASIC_AUTH=<資格情報> deploy-smoke.sh check <APP_URL> | verdict <サーバーの上の終了コード> <GitHub Actions の終了コード>'
+USAGE='使い方: BASIC_AUTH=<資格情報> deploy-smoke.sh check <APP_URL> | check-public <APP_URL> | verdict <サーバーの上の終了コード> <GitHub Actions の終了コード>'
 CANNOT_CHECK=4
+# /api/hello(HelloController)が返す中身。200 だけでは、アプリの代わりに何かのページが返っても分からない
+HELLO='"message":"Hello World from Laravel"'
 
 main() {
   case "${1:-}" in
     check)
       [ $# -eq 2 ] && [ -n "$2" ] && [ -n "${BASIC_AUTH:-}" ] || usage
       check "${2%/}"
+      ;;
+    check-public)
+      [ $# -eq 2 ] && [ -n "$2" ] || usage
+      check_public "${2%/}"
       ;;
     verdict)
       [ $# -eq 3 ] || usage
@@ -56,7 +64,20 @@ check() {
   return "$result"
 }
 
-# 「閉じていない」(1)は、ほかのパスが「確かめられなかった」(4)でも消さない
+check_public() {
+  local url=$1 path result=0 rc
+  WORK=$(mktemp -d)
+  trap 'rm -rf "$WORK"' EXIT
+
+  for path in /up /api/hello; do
+    rc=0
+    public_answers "$url" "$path" || rc=$?
+    result=$(worse "$result" "$rc")
+  done
+  return "$result"
+}
+
+# 「落ちている・閉じていない」(1)は、ほかのパスが「確かめられなかった」(4)でも消さない
 worse() {
   if [ "$1" = 1 ] || [ "$2" = 1 ]; then echo 1
   elif [ "$1" = "$CANNOT_CHECK" ] || [ "$2" = "$CANNOT_CHECK" ]; then echo "$CANNOT_CHECK"
@@ -98,6 +119,24 @@ answers() {
   return 1
 }
 
+public_answers() {
+  local url=$1 path=$2 status
+  status=$(fetch "$url$path" </dev/null) || { echo "$path: つながらなかった"; return "$CANNOT_CHECK"; }
+  if bot_page; then
+    echo "$path: サーバー会社の確認のページが返った($status)"
+    return "$CANNOT_CHECK"
+  fi
+  if [ "$status" != 200 ]; then
+    echo "::error::$path が $status を返した(200 のはず)"
+    return 1
+  fi
+  if [ "$path" = /api/hello ] && ! grep -qF "$HELLO" "$WORK/body"; then
+    echo "::error::$path は 200 だが、中身がアプリの応答ではない"
+    return 1
+  fi
+  echo "$path: 200"
+}
+
 # 状態コードを出す。ヘッダーと中身は WORK に置く
 fetch() {
   local url=$1
@@ -123,7 +162,7 @@ verdict() {
     0:0) ;;
     0:4) echo '::warning::GitHub Actions からは確かめられなかった(サーバー会社の確認のページが返ったか、つながらなかった)。サーバーの上からの確かめは通っている' ;;
     4:0) echo '::warning::サーバーの上からは確かめられなかった。GitHub Actions からの確かめは通っている' ;;
-    4:4) echo '::error::サーバーの上からも GitHub Actions からも確かめられなかった。閉じているか、アプリが動いているかが分からない'; return 1 ;;
+    4:4) echo '::error::サーバーの上からも GitHub Actions からも確かめられなかった。アプリが動いているか(dev・stg では閉じているかも)が分からない'; return 1 ;;
     *) echo "::error::動作確認が通らなかった(サーバーの上: $server、GitHub Actions: $runner)"; return 1 ;;
   esac
 }

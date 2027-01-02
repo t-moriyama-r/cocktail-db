@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# deploy-smoke.sh のテスト(#865)。手元に小さな HTTP サーバー(python3)を起こし、本物の curl で流す。ssh は、渡されたコマンドを手元の
+# deploy-smoke.sh のテスト(#865・#866)。手元に小さな HTTP サーバー(python3)を起こし、本物の curl で流す。ssh は、渡されたコマンドを手元の
 # bash で動かす偽物に差し替える。外には出ない。
 #
 # 使い方: .github/scripts/tests/deploy-smoke.test.sh
@@ -10,7 +10,7 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../.." && pwd)
 SCRIPT="$HERE/../deploy-smoke.sh"
-WORKFLOW="$ROOT/.github/workflows/deploy-env.yml"
+WORKFLOWS="$ROOT/.github/workflows"
 WORK=$(mktemp -d)
 SERVER_PID=''
 trap cleanup EXIT
@@ -115,6 +115,61 @@ main() {
 	rm -f "$WORK/ssh-fails"
 	expect TC-865-19 '手順: サーバーにつながらない(ssh が 255)ときは落とす' "$RC" 1
 
+	# --- 本番(閉じていない。#866) ---
+
+	mode public
+	run check-public "$APP/"
+	expect TC-866-01 '本番: /up が 200 で、/api/hello がアプリの中身なら 0' "$RC|$(grep -c '^::' "$WORK/out")" '0|0'
+
+	mode bot
+	run check-public "$APP"
+	expect TC-866-02 '本番: 確認のページが 200 で返ったら 4(確かめられなかった)' "$RC|$(grep -c '^::error::' "$WORK/out")" '4|0'
+
+	mode public-other
+	run check-public "$APP"
+	expect TC-866-03 '本番: 200 でも、/api/hello の中身がアプリのものでなければ 1' \
+		"$RC|$(grep -c '^::error::/api/hello は 200 だが' "$WORK/out")" '1|1'
+
+	mode public-down
+	run check-public "$APP"
+	expect TC-866-04 '本番: アプリが 500 なら 1' "$RC" 1
+
+	mode public-bot-and-down
+	run check-public "$APP"
+	expect TC-866-05 '本番: 確認のページが混ざっていても、500 のパスがあれば 1' "$RC" 1
+
+	run check-public "http://127.0.0.1:$(unused_port)"
+	a=$RC
+	run check-public
+	b=$RC
+	run check-public ''
+	expect TC-866-06 '本番: つながらなければ 4、URL が無いか空なら 2' "$a|$b|$RC" '4|2|2'
+
+	# --- deploy.yml の手順をそのまま流す ---
+
+	mode public
+	step deploy.yml
+	expect TC-866-07 '本番の手順: サーバーの上と GitHub Actions の両方で確かめて 0' \
+		"$RC|$(grep -c '^/api/hello: 200' "$WORK/out")|$(grep -c '^ssh ' "$WORK/argv")" '0|2|1'
+
+	mode public-bot-first
+	step deploy.yml
+	expect TC-866-08 '本番の手順: 片方だけ確認のページが返ったら、警告を出して 0' "$RC|$(grep -c '^::warning::サーバーの上からは確かめられなかった' "$WORK/out")" '0|1'
+
+	mode bot
+	step deploy.yml
+	expect TC-866-09 '本番の手順: 両方とも確認のページなら落とす' "$RC" 1
+
+	mode public-bot-first-then-down
+	step deploy.yml
+	expect TC-866-10 '本番の手順: 片方が確認のページで、もう片方でアプリが落ちていれば落とす' "$RC" 1
+
+	mode public
+	touch "$WORK/ssh-fails"
+	step deploy.yml
+	rm -f "$WORK/ssh-fails"
+	expect TC-866-11 '本番の手順: サーバーにつながらない(ssh が 255)ときは落とす' "$RC" 1
+
 	printf '\n%d passed, %d failed\n' "$PASSED" "$FAILED"
 	[ "$FAILED" -eq 0 ]
 }
@@ -129,11 +184,11 @@ run() {
 	BASIC_AUTH=${AUTH_GIVEN-$AUTH} PATH="$WORK/bin:$PATH" bash "$SCRIPT" "$@" >"$WORK/out" 2>&1 || RC=$?
 }
 
-# deploy-env.yml の Smoke test の run を取り出して、Actions と同じ bash -e で流す
+# ワークフロー(省くと deploy-env.yml)の Smoke test の run を取り出して、Actions と同じ bash -e で流す
 step() {
 	# shellcheck disable=SC2016
 	awk '/^      - name: Smoke test$/ { s = 1; next } s && /^      (- |#)/ { exit } s && r { sub(/^          /, ""); print } s && /^        run: \|$/ { r = 1 }' \
-		"$WORKFLOW" | sed 's/\${{ secrets\.[A-Z_]* }}/x/g' >"$WORK/step.sh"
+		"$WORKFLOWS/${1:-deploy-env.yml}" | sed 's/\${{ secrets\.[A-Z_]* }}/x/g' >"$WORK/step.sh"
 	: >"$WORK/argv"
 	RC=0
 	(cd "$ROOT" && BASIC_AUTH=$AUTH APP_URL=$APP PATH="$WORK/bin:$PATH" bash -e "$WORK/step.sh") >"$WORK/out" 2>&1 || RC=$?
@@ -182,6 +237,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             f.seek(0)
             count = len(f.read())
         given = self.headers.get("Authorization")
+        if mode.startswith("public"):
+            return self.public(mode, count)
         if mode == "bot" or (mode == "bot-first" and count <= 5) or (mode == "bot-with-auth" and given) or (mode == "bot-and-open" and self.path == "/"):
             return self.reply(200, BOT)
         if mode in ("open", "bot-and-open") or (mode == "open-hello" and self.path == "/api/hello"):
@@ -189,6 +246,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if given != GOOD:
             return self.reply(401, b"", "cocktail-db app" if mode == "app-realm" else "dev")
         self.reply(500 if mode == "app-down" else 200, b"{}")
+
+    # 閉じていない本番。deploy.yml の手順では、サーバーの上からの 2 回が先に来る
+    def public(self, mode, count):
+        if (mode.startswith("public-bot-first") and count <= 2) or (mode == "public-bot-and-down" and self.path == "/up"):
+            return self.reply(200, BOT)
+        if mode.endswith("down"):
+            return self.reply(500, b"")
+        if mode == "public-other" or self.path != "/api/hello":
+            return self.reply(200, b"<title>cocktail</title>")
+        self.reply(200, b'{"message":"Hello World from Laravel"}')
 
     def log_message(self, *args):
         pass
