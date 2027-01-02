@@ -31,7 +31,7 @@ main() {
 	reset
 	echo '直した' >"$FAKE/body.md"
 	run reply PRRT_abc "$FAKE/body.md"
-	expect TC-498-14 '返信の先頭に目印 <!-- ai-dev:agent --> が無ければ足す' "$(arg body)" '<!-- ai-dev:agent --> 直した'
+	expect TC-498-14 '返信の先頭に目印 <!-- ai-dev:agent --> が無ければ足す(目印の後で改行する)' "$(arg body | paste -sd'/' -)" '<!-- ai-dev:agent -->/直した'
 
 	reset
 	echo '<!-- ai-dev:agent --> 直した' >"$FAKE/body.md"
@@ -120,12 +120,17 @@ main() {
 	echo '直した' >"$FAKE/body.md"
 	run comment "$FAKE/body.md"
 	expect TC-868-01 'comment は対象の PR にコメントし、先頭に目印を足して、URL だけを出す' \
-		"$RC|$(out)|$(arg path)|$(arg body)" '0|https://example.test/comment|repos/o/r/issues/5/comments|<!-- ai-dev:agent --> 直した'
+		"$RC|$(out)|$(arg path)|$(arg body | paste -sd'/' -)" '0|https://example.test/comment|repos/o/r/issues/5/comments|<!-- ai-dev:agent -->/直した'
 
 	reset
 	printf '<!-- ai-dev:agent --> <!-- ai-dev:needs-human -->\n聞きたい\n' >"$FAKE/body.md"
 	run comment "$FAKE/body.md"
 	expect TC-868-02 '目印がもう付いていれば、そのまま書く' "$(arg body)" "$(cat "$FAKE/body.md")"
+
+	reset
+	printf '\n  \n<!-- ai-dev:agent --> 直した\n\n終わり\n' >"$FAKE/body.md"
+	run comment "$FAKE/body.md"
+	expect TC-868-18 '目印の前に空の行があれば、空の行を除き、目印は重ねない' "$(arg body | paste -sd'/' -)" '<!-- ai-dev:agent --> 直した//終わり'
 
 	reset
 	echo x >"$FAKE/body.md"
@@ -250,6 +255,48 @@ main() {
 	echo m >"$WS/msg.txt"
 	GH_TOKEN=env-token-0123456789 run commit "$WS/msg.txt"
 	expect TC-868-15 '大きい差分でも見つける' "$RC" 2
+
+	# 差分に中身が出ない書き方(.gitattributes)でも見落とさない。秘密の値の記号は、そのままの文字として探す
+	got=''
+	for attr in binary -diff 'diff=hide'; do
+		repo
+		git -C "$WS" config diff.hide.textconv 'echo hidden'
+		echo "a.txt $attr" >"$WS/.gitattributes"
+		echo 'x a+b.c*[0123456789]' >"$WS/a.txt"
+		git -C "$WS" add a.txt .gitattributes
+		echo m >"$WS/msg.txt"
+		GH_TOKEN='a+b.c*[0123456789]' run commit "$WS/msg.txt"
+		got+="$RC"
+	done
+	expect TC-868-19 '差分に出さない設定のファイルでも、記号の入った値でも見つける' "$got" '222'
+
+	repo
+	echo "ghp_$(printf 'a%.0s' {1..36})" >"$WS/a.txt"
+	git -C "$WS" add a.txt
+	echo m >"$WS/msg.txt"
+	run commit "$WS/msg.txt"
+	a=$RC
+	git -C "$WS" commit -qm old
+	git -C "$WS" rm -q a.txt
+	run commit "$WS/msg.txt"
+	expect TC-868-20 'トークンの形の入った行は足せないが、消すことはできる' "$a|$RC" '2|0'
+
+	repo
+	echo a >"$WS/a.txt"
+	git -C "$WS" add a.txt
+	git -C "$WS" commit -qm a
+	git -C "$WS" checkout -q -b other
+	echo "ghp_$(printf 'a%.0s' {1..36})" >"$WS/b.txt"
+	git -C "$WS" add b.txt
+	git -C "$WS" commit -qm b
+	git -C "$WS" checkout -q -
+	echo c >"$WS/c.txt"
+	git -C "$WS" add c.txt
+	git -C "$WS" commit -qm c
+	git -C "$WS" merge -q --no-commit other >/dev/null 2>&1
+	echo m >"$WS/msg.txt"
+	run commit "$WS/msg.txt"
+	expect TC-868-21 '取り込みのコミットは、相手のブランチにある見本の文字列では止めない' "$RC|$(git -C "$WS" rev-list --count --merges HEAD)" '0|1'
 
 	echo "passed: $PASSED, failed: $FAILED"
 	[ "$FAILED" -eq 0 ]

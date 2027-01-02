@@ -26,8 +26,8 @@ ai-decision-loop.yml 1
 ai-draft-sweep.yml 1
 ai-review-loop.yml 2'
 
-# どのワークフローでも止めるツール(この形のまま)。.git の中には push に使うトークンが書かれていて、git remote などはそれを出す。
-# git remote・git config の読み取りは、許すツールに無くても Claude Code が通すので、止める側に書く
+# どのワークフローでも止めるツール(この形のまま)。git remote・git config の読み取りは、許すツールに無くても Claude Code が通すので、止める側に書く。
+# .git の中を名指しするコマンドは止まるが、作業ディレクトリを丸ごと探すものは止まらない。push のトークンを .git/config に置かないこと(allowed_bots)と合わせて守る
 DENY='--disallowedTools "Read(./.git/**),Edit(./.git/**),Bash(git remote:*),Bash(git ls-remote:*),Bash(git config:*)"'
 
 # 許すツール(この並びのまま。変えるときは、ここも同じ PR で直す。黙って広げさせないため)。
@@ -145,6 +145,8 @@ main() {
 			expect TC-863-08 "$name: 許すツールが一覧のとおり(増えても減っても落ちる)" "$(entries "$file")" "$(tools_of "$name")"
 		expect TC-863-03 "$name: --allowedTools のほかに、権限を変える書き方が無い" "$(other_grants "$file")" ''
 		expect TC-868-16 "$name: Claude Code を動かすところのすべてで、止めるツールが決まった形のとおり" "$(grep -cxF -- "            $DENY" "$file")" "$(grep -c 'uses: anthropics/claude-code-action' "$file")"
+		expect TC-868-22 "$name: Claude Code を動かすところのすべてに allowed_bots がある(action が push のトークンを .git/config に書かない)" \
+			"$(grep -c '^          allowed_bots: .*github-actions\[bot\]$' "$file")" "$(grep -c 'uses: anthropics/claude-code-action' "$file")"
 	done <<<"$RUNS"
 
 	expect TC-863-04 '判断を写す・代わりにレビューする Claude Code が書けるのは、結果を置く場所の中だけ' \
@@ -154,6 +156,11 @@ main() {
 		"$(entries "$WORKFLOWS/ai-conflict-resolve.yml" | grep -E '^Bash\((bash|sh|php|node) ')" \
 		'Bash(bash ${{ runner.temp }}/ai-dev/syntax-check.sh:*)
 Bash(bash ${{ runner.temp }}/ai-dev/agent-write.sh:*)'
+
+	local shape
+	shape=$(sed -n "s/^SECRET_SHAPE='\(.*\)|-----BEGIN.*'$/\1/p" "$HERE/../agent-write.sh")
+	expect TC-868-23 'ai-claude-review.yml は、レビューを付ける前に、agent-write.sh が止めるのと同じ形のトークンを伏せる' \
+		"$([ -n "$shape" ] && grep -cF "sed -i -E 's/$shape/" "$WORKFLOWS/ai-claude-review.yml")" 1
 
 	# 確かめ方が空振りしていないこと(広げた形を足すと見つかること)
 	local widened='Read

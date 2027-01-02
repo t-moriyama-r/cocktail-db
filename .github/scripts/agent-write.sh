@@ -16,7 +16,8 @@
 # gh pr comment・git commit をじかに渡さないのは、後ろにオプションを足せて、作業ディレクトリの外のファイルを本文にできるため
 # (--body-file・-F <ファイル>)。ここでは次の 2 つを確かめてから書く
 # - 本文のファイルは、リンクをたどった先が作業ディレクトリの中(.git の中は除く)にある
-# - 本文・コミットするものに、トークンや秘密鍵が入っていない
+# - 本文・コミットで足す行に、トークンや秘密鍵が入っていない。うっかり書いたものを止めるためで、形を変えて(符号化するなどして)書かれたものは
+#   見つからない。トークンを読ませない役目は、ワークフローの側(allowed_bots・--allowedTools)にある
 set -euo pipefail
 
 USAGE="使い方: agent-write.sh comment <本文のファイル> | reply <スレッドの ID> <本文のファイル> | resolve <スレッドの ID> | body <本文のファイル> | commit <メッセージのファイル>"
@@ -149,8 +150,8 @@ body_file() {
   fi
   cat "$real" >"$WORK/body"
   secret_values >"$WORK/secrets"
-  if grep -qE "$SECRET_SHAPE" "$WORK/body" || has_secret <"$WORK/body"; then
-    echo "本文にトークンか秘密鍵とみられるものが入っているので書かない" >&2
+  if has_shape "$WORK/body" || has_secret "$WORK/body"; then
+    echo "本文にトークンか秘密鍵とみられるものが入っているので書かない(見本の文字列なら、途中を … にして短くする)" >&2
     exit 2
   fi
 }
@@ -178,14 +179,27 @@ secret_values() {
   } | awk 'length($0) >= 16' | sort -u
 }
 
+# 探せなかった(grep が 1 でも 0 でもない)ときは、入っているものとして扱う
 has_secret() {
-  [ -s "$WORK/secrets" ] && grep -qFf "$WORK/secrets"
+  [ -s "$WORK/secrets" ] || return 1
+  found -Ff "$WORK/secrets" "$1"
 }
 
-# 先頭にエージェントの目印を付ける(付いていなければ足す)。人の書いたものと取り違えて、ワークフローが起きないようにするため
+has_shape() {
+  found -Ee "$SECRET_SHAPE" "$1"
+}
+
+found() {
+  local rc=0
+  grep -aq "$@" || rc=$?
+  [ "$rc" -ne 1 ]
+}
+
+# 先頭にエージェントの目印を付ける(付いていなければ足す)。人の書いたものと取り違えて、ワークフローが起きないようにするため。
+# 目印の後は改行する(同じ行に続けると、GitHub が見出しや表として読まない)
 marked() {
-  [[ $(head -c ${#MARK} "$WORK/body") == "$MARK" ]] || { printf '%s ' "$MARK"; cat "$WORK/body"; } >"$WORK/marked"
-  [ ! -f "$WORK/marked" ] || mv "$WORK/marked" "$WORK/body"
+  sed -i '/[^[:space:]]/,$!d' "$WORK/body"
+  [[ $(head -n 1 "$WORK/body") == "$MARK"* ]] || sed -i "1s/^/$MARK\\n/" "$WORK/body"
 }
 
 reply() {
@@ -199,9 +213,16 @@ reply() {
 
 # git add してあるものを、メッセージのファイルでコミットする。フックは動かさない(Claude Code が書き換えたファイルを、ここから動かさないため)
 commit() {
-  git -C "$WORKSPACE" diff --cached --no-ext-diff --no-textconv --text >"$WORK/staged"
-  if has_secret <"$WORK/staged"; then
+  # 足す行だけを見る(トークンの書かれた行を消すコミットは止めない)
+  git -C "$WORKSPACE" diff --cached --no-ext-diff --no-textconv --text >"$WORK/diff"
+  grep -a '^+' "$WORK/diff" >"$WORK/added" || true
+  if has_secret "$WORK/added"; then
     echo "コミットするものに、この回のトークンが入っているのでコミットしない" >&2
+    exit 2
+  fi
+  # 取り込みのコミットには、相手のブランチにもうある見本の文字列も入るので、形では止めない
+  if ! git -C "$WORKSPACE" rev-parse -q --verify MERGE_HEAD >/dev/null && has_shape "$WORK/added"; then
+    echo "足した行に、トークンか秘密鍵とみられるものが入っているのでコミットしない(テストの見本なら、2 つの文字列をつなぐ形で書く)" >&2
     exit 2
   fi
   git -C "$WORKSPACE" -c core.hooksPath=/dev/null commit -F "$WORK/body"

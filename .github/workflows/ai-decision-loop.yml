@@ -97,6 +97,8 @@ jobs:
         if: steps.live.outputs.open == 'true' && steps.trust.outputs.held != 'true'
         with:
           claude_code_oauth_token: ${{ secrets[format('CLAUDE_CODE_OAUTH_TOKEN_{0}', vars.CLAUDE_ACCOUNT)] }}
+          # 起こせる人は job の if で絞ってある。これを書くと、action が push のトークンを .git/config に書かず、push のときだけ環境変数から渡す
+          allowed_bots: github-actions,github-actions[bot]
           # 人の判断を issue の本文に写すだけの軽いタスクなので、利用枠の減りの少ないモデルで動かす(リポジトリ変数 CLAUDE_LIGHT_MODEL で変えられる)
           claude_args: |
             --max-turns 40

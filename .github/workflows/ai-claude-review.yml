@@ -187,6 +187,8 @@ jobs:
       - name: PR にレビューを付ける
         run: |
           mark='<!-- ai-dev:agent --> <!-- ai-dev:claude-review -->'
+          # レビューに紛れたトークンの形の文字列は伏せる(形は agent-write.sh の SECRET_SHAPE と同じ。秘密鍵の見出しは引用することがあるので除く。#868)
+          sed -i -E 's/gh[oprsu]_[A-Za-z0-9_]{30,}|github_pat_[A-Za-z0-9_]{30,}|sk-ant-[A-Za-z0-9_-]{20,}/(トークンとみられる文字列を伏せた)/g' review.json
           jq -e '(.summary | type == "string") and (.comments | type == "array")' review.json >/dev/null \
             || { echo "review.json の形が違う"; cat review.json; exit 1; }
           n=$(jq '.comments | length' review.json)
