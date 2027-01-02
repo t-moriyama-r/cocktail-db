@@ -117,7 +117,8 @@ jobs:
           # 書けるのは結果を置く ./.ai-review/ の中だけ(書き込みの範囲は Edit(<パス>) で決まり、Write にも効く)
           claude_args: |
             --max-turns 60
-            --allowedTools "Read,Glob,Grep,Edit(./.ai-review/**),Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD),Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD --stat),Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD -- *),Bash(git log origin/${{ steps.pr.outputs.base }}..HEAD),Bash(git log origin/${{ steps.pr.outputs.base }}..HEAD -- *),Bash(git log -p origin/${{ steps.pr.outputs.base }}..HEAD -- *)"
+            --allowedTools "Read(./**),Glob(./**),Grep(./**),Edit(./.ai-review/**),Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD),Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD --stat),Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD -- *),Bash(git log origin/${{ steps.pr.outputs.base }}..HEAD),Bash(git log origin/${{ steps.pr.outputs.base }}..HEAD -- *),Bash(git log -p origin/${{ steps.pr.outputs.base }}..HEAD -- *)"
+            --disallowedTools "Read(./.git/**),Edit(./.git/**),Bash(git remote:*),Bash(git ls-remote:*),Bash(git config:*)"
           prompt: |
             リポジトリ ${{ github.repository }} の PR #${{ env.PR }} を、コードレビュアーとしてレビューする。
             ${{ env.REASON_TEXT }}ので、その代わり。

@@ -26,13 +26,17 @@ ai-decision-loop.yml 1
 ai-draft-sweep.yml 1
 ai-review-loop.yml 2'
 
+# どのワークフローでも止めるツール(この形のまま)。.git の中には push に使うトークンが書かれていて、git remote などはそれを出す。
+# git remote・git config の読み取りは、許すツールに無くても Claude Code が通すので、止める側に書く
+DENY='--disallowedTools "Read(./.git/**),Edit(./.git/**),Bash(git remote:*),Bash(git ls-remote:*),Bash(git config:*)"'
+
 # 許すツール(この並びのまま。変えるときは、ここも同じ PR で直す。黙って広げさせないため)。
 # ai-review-loop.yml の一覧は review-loop-tools.test.sh にある
 tools_of() {
 	case $1 in
-	ai-claude-review.yml) echo 'Read
-Glob
-Grep
+	ai-claude-review.yml) echo 'Read(./**)
+Glob(./**)
+Grep(./**)
 Edit(./.ai-review/**)
 Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD)
 Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD --stat)
@@ -40,11 +44,13 @@ Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD -- *)
 Bash(git log origin/${{ steps.pr.outputs.base }}..HEAD)
 Bash(git log origin/${{ steps.pr.outputs.base }}..HEAD -- *)
 Bash(git log -p origin/${{ steps.pr.outputs.base }}..HEAD -- *)' ;;
-	ai-conflict-resolve.yml) echo 'Read
+	ai-conflict-resolve.yml) echo 'Read(./**)
+Read(/${{ runner.temp }}/ai-context.json)
 Edit(./**)
-Glob
-Grep
-Bash(git merge:*)
+Glob(./**)
+Grep(./**)
+Bash(git merge --no-commit ${{ env.BASE }})
+Bash(git merge --abort)
 Bash(git diff)
 Bash(git diff --stat)
 Bash(git diff --name-only)
@@ -66,32 +72,33 @@ Bash(git show HEAD)
 Bash(git show --stat HEAD)
 Bash(git show HEAD -- *)
 Bash(git status:*)
-Bash(git ls-files:*)
-Bash(git rev-parse:*)
-Bash(git checkout --ours:*)
-Bash(git checkout --theirs:*)
-Bash(git add:*)
-Bash(git commit:*)
+Bash(git ls-files)
+Bash(git ls-files -- *)
+Bash(git rev-parse HEAD)
+Bash(git checkout --ours -- *)
+Bash(git checkout --theirs -- *)
+Bash(git add -- *)
+Bash(git add --chmod=+x -- *)
 Bash(git push origin HEAD:${{ matrix.pr.branch }})
 Bash(gh pr diff ${{ env.PR }})
 Bash(gh pr diff ${{ env.PR }} --name-only)
-Bash(gh pr comment ${{ env.PR }} --body:*)
-Bash(gh pr comment ${{ env.PR }} --body-file:*)
 Bash(gh pr edit ${{ env.PR }} --add-label needs-human)
 Bash(gh pr edit ${{ env.PR }} --add-label needs-local)
-Bash(bash ${{ runner.temp }}/ai-dev/syntax-check.sh:*)' ;;
-	ai-decision-loop.yml) echo 'Read
+Bash(bash ${{ runner.temp }}/ai-dev/syntax-check.sh:*)
+Bash(bash ${{ runner.temp }}/ai-dev/agent-write.sh:*)' ;;
+	ai-decision-loop.yml) echo 'Read(./**)
+Read(/${{ runner.temp }}/ai-context.json)
 Edit(./.ai-decision/**)
-Glob
-Grep
-Bash(gh issue edit ${{ env.ISSUE }} --body-file:*)
+Glob(./**)
+Grep(./**)
 Bash(gh issue edit ${{ env.ISSUE }} --remove-label needs-decision)
-Bash(gh issue comment ${{ env.ISSUE }} --body:*)
-Bash(gh issue comment ${{ env.ISSUE }} --body-file:*)' ;;
-	ai-draft-sweep.yml) echo 'Read
+Bash(bash ${{ runner.temp }}/ai-dev/agent-write.sh:*)' ;;
+	ai-draft-sweep.yml) echo 'Read(./**)
+Read(/${{ runner.temp }}/ai-context.json)
+Read(/${{ runner.temp }}/ci-failed-logs.md)
 Edit(./**)
-Glob
-Grep
+Glob(./**)
+Grep(./**)
 Bash(git status:*)
 Bash(git diff)
 Bash(git diff --stat)
@@ -110,15 +117,14 @@ Bash(git log -p -5 -- *)
 Bash(git show HEAD)
 Bash(git show --stat HEAD)
 Bash(git show HEAD -- *)
-Bash(git add:*)
-Bash(git commit:*)
+Bash(git add -- *)
+Bash(git add --chmod=+x -- *)
 Bash(git push)
 Bash(git push origin HEAD)
 Bash(gh pr diff ${{ env.PR }})
 Bash(gh pr diff ${{ env.PR }} --name-only)
 Bash(gh pr checks ${{ env.PR }})
 Bash(gh pr ready ${{ env.PR }})
-Bash(gh pr comment ${{ env.PR }} --body:*)
 Bash(bash ${{ runner.temp }}/ai-dev/agent-write.sh:*)
 Bash(gh pr edit ${{ env.PR }} --add-label needs-human)
 Bash(gh pr edit ${{ env.PR }} --add-label needs-local)
@@ -138,41 +144,68 @@ main() {
 		[ "$name" = ai-review-loop.yml ] ||
 			expect TC-863-08 "$name: 許すツールが一覧のとおり(増えても減っても落ちる)" "$(entries "$file")" "$(tools_of "$name")"
 		expect TC-863-03 "$name: --allowedTools のほかに、権限を変える書き方が無い" "$(other_grants "$file")" ''
+		expect TC-868-16 "$name: Claude Code を動かすところのすべてで、止めるツールが決まった形のとおり" "$(grep -cxF -- "            $DENY" "$file")" "$(grep -c 'uses: anthropics/claude-code-action' "$file")"
 	done <<<"$RUNS"
 
 	expect TC-863-04 '判断を写す・代わりにレビューする Claude Code が書けるのは、結果を置く場所の中だけ' \
 		"$(for f in ai-decision-loop ai-claude-review; do entries "$WORKFLOWS/$f.yml" | grep -E '^(Edit|Write)'; done | paste -sd'|' -)" \
 		'Edit(./.ai-decision/**)|Edit(./.ai-review/**)'
-	expect TC-863-05 'コンフリクトの解消で、構文の確かめは syntax-check.sh だけを通す' \
+	expect TC-863-05 'コンフリクトの解消で動かせるスクリプトは、構文の確かめ(syntax-check.sh)と書き込み(agent-write.sh)だけ' \
 		"$(entries "$WORKFLOWS/ai-conflict-resolve.yml" | grep -E '^Bash\((bash|sh|php|node) ')" \
-		'Bash(bash ${{ runner.temp }}/ai-dev/syntax-check.sh:*)'
+		'Bash(bash ${{ runner.temp }}/ai-dev/syntax-check.sh:*)
+Bash(bash ${{ runner.temp }}/ai-dev/agent-write.sh:*)'
 
 	# 確かめ方が空振りしていないこと(広げた形を足すと見つかること)
-	local widened='Edit
+	local widened='Read
+Grep
+Glob
+Edit
 Write
+Write(./**)
 Edit(~/**)
-Write(//tmp/**)
+Edit(../**)
+Read(//**)
+Read(~/**)
+Read(./../**)
+Read(/${{ runner.temp }}/**)
+Grep(//tmp/**)
 Bash
 WebFetch
 Bash(git:*)
 Bash(git mv:*)
 Bash(git grep:*)
 Bash(git config:*)
+Bash(git config --get remote.origin.url)
 Bash(git diff:*)
 Bash(git log:*)
 Bash(git show:*)
 Bash(git push:*)
-Bash(bash -n:*)
+Bash(git add:*)
+Bash(git add *)
+Bash(git rm:*)
+Bash(git restore:*)
+Bash(git commit:*)
+Bash(git commit -m:*)
+Bash(git merge:*)
+Bash(git ls-files:*)
+Bash(git rev-parse:*)
+Bash(git checkout --ours:*)
+Bash(git remote -v)
 Bash(bash:*)
+Bash(bash -n:*)
 Bash(php -l:*)
 Bash(node:*)
+Bash(cat:*)
 Bash(curl:*)
 Bash(gh api:*)
+Bash(gh pr:*)
 Bash(gh pr view:*)
 Bash(gh issue view:*)
 Bash(gh run view:*)
-Bash(gh pr:*)
-Bash(gh pr merge:*)'
+Bash(gh pr merge:*)
+Bash(gh pr comment ${{ env.PR }} --body:*)
+Bash(gh pr comment ${{ env.PR }} --body-file:*)
+Bash(gh issue edit ${{ env.ISSUE }} --body-file:*)'
 	expect TC-863-06 '広い形を足すと、TC-863-02 の確かめで見つかる' "$(broad <<<"$widened")" "$widened"
 
 	local bad missed=''
@@ -186,6 +219,7 @@ Bash(gh pr merge:*)'
 --permission-mode bypassPermissions
 --dangerously-skip-permissions
 --max-turns 5 --permission-mode acceptEdits
+--disallowedTools "WebFetch"
 BAD
 	sed 's#^          claude_args: |#          settings: "{}"\n&#' "$WORKFLOWS/ai-draft-sweep.yml" >"$WORK/widened.yml"
 	[ -n "$(other_grants "$WORK/widened.yml")" ] || missed+='settings '
@@ -209,12 +243,24 @@ entries() { sed -n 's/^            --allowedTools "\([^"]*\)"$/\1/p' "$1" | tr '
 
 # 渡してはいけない形を出す(1 行に 1 つ読む)。引数が自由だと、仕事に要らないことまでできるもの
 broad() {
-	grep -E '^(Edit|Write|Bash|Web.*|(Edit|Write)\([^.].*|(Edit|Write)\(\.\..*)$|^Bash\((git(:\*| (mv|grep|config|-c)|( (diff|log|show|push)):\*)|(ba)?sh(:\*| -)|php|node|npm|composer|curl|wget|gh(:\*| api| (pr|issue|run) view| pr(:\*| merge)))'
+	awk '
+		# 道具の名前だけ・ほかの道具
+		/^(Read|Grep|Glob|Edit|Write|Bash|Web.*|Write\(.*)$/ { print; next }
+		# 範囲は作業ディレクトリの中(./…)。読むのは $RUNNER_TEMP の名指ししたものも
+		/^(Edit|Grep|Glob)\(/ { if ($0 !~ /^[A-Za-z]+\(\.\/[^)]*\)$/ || /\.\./) print; next }
+		/^Read\(/ { if (($0 !~ /^Read\(\.\/[^)]*\)$/ && $0 !~ /^Read\(\/\$\{\{ runner\.temp \}\}\/[a-z][^)*]*(\/\*\*)?\)$/) || /\.\./) print; next }
+		# 後ろを自由にしてよいのは、git status と、引数を確かめるスクリプトだけ
+		/^Bash\(.*:\*\)$/ { if ($0 !~ /^Bash\((git status|bash \$\{\{ runner\.temp \}\}\/ai-dev\/(agent-write|syntax-check)\.sh):\*\)$/) print; next }
+		# ほかは決まった形のまま。自由にするのは git の -- の後ろだけ
+		/^Bash\(gh (pr (diff|checks|ready|edit)|issue edit) \$\{\{ env\.(PR|ISSUE) \}\}( [^*]*)?\)$/ { next }
+		/^Bash\(git (diff|log|show|add|rm|restore|checkout --(ours|theirs)|ls-files|rev-parse|merge|push)( [^*]*)?( -- \*)?\)$/ { next }
+		{ print }
+	'
 }
 
-# Claude Code のアクションに渡すもののうち、知っている項目と、claude_args の決まった 3 つ(1 行に 1 つ)でないものを出す
+# Claude Code のアクションに渡すもののうち、知っている項目と、claude_args の決まった 4 つ(1 行に 1 つ)でないものを出す
 other_grants() {
-	awk '
+	awk -v deny="$DENY" '
 		/uses: anthropics\/claude-code-action/ { on = 1; args = 0; next }
 		on && (/^      - / || /^  [a-z]/) { on = 0 }
 		!on || /^ *#/ || /^ *$/ { next }
@@ -222,13 +268,14 @@ other_grants() {
 			args = ($1 == "claude_args:")
 			if ($1 !~ /^(claude_code_oauth_token|github_token|allowed_bots|additional_permissions|claude_args|prompt):$/) print
 			if (args && $0 !~ /^          claude_args: \|$/) print
-			if (args) tools = 0
+			if (args) tools = denied = 0
 			next
 		}
 		!args { next }
 		/^            --max-turns [0-9]+$/ { next }
 		/^            --model \$\{\{ vars\.CLAUDE_LIGHT_MODEL \|\| .claude-[a-z0-9-]+. \}\}$/ { next }
 		/^            --allowedTools "[^"]*"$/ && !tools { tools = 1; next }
+		$0 == "            " deny && !denied { denied = 1; next }
 		{ print }
 	' "$1"
 }
