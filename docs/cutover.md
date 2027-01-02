@@ -205,7 +205,7 @@ php artisan legacy:verify-images   # 旧 DB の画像の列が指すファイル
 
 ```bash
 APP=https://cocktail.trc-vlackhistory.net
-curl -fsS "$APP/up" >/dev/null && curl -fsS "$APP/api/hello"         # deploy.yml の Smoke test と同じ
+bash .github/scripts/deploy-smoke.sh check-public "$APP"               # deploy.yml の Smoke test と同じ(/up・/api/hello)。4 で終わったら、確認のページが返ったので、別の接続元から流す
 curl -si "$APP/detail/category/<旧のカテゴリの ID>" | head -5          # 301 で /category/<新の ID> へ(#78)
 curl -si "$APP/Cocktail/admin" | head -5                              # 301 で /admin へ(#78)
 curl -si "$APP/api/cocktails/count"                                   # 件数が旧サイトの「現在の登録数」と同じ

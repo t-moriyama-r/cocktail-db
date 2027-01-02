@@ -130,7 +130,7 @@ composer lint                         # CI の backend-lint ジョブと同じ�
 3. `composer install --no-dev`
 4. rsync で `~/cocktail-db/` に送る(`.env`・`storage/`・`.well-known/` は除く)
 5. サーバーで `php artisan storage:link`・`php artisan migrate --force`・`php artisan optimize`(本番の新 DB の表を最新にする。#77)
-6. `/up` と `/api/hello` を叩いて確かめる
+6. `/up` と `/api/hello` を、サーバーの上と GitHub Actions の 2 か所から叩いて確かめる(`.github/scripts/deploy-smoke.sh` の `check-public`。#866)。`/api/hello` は中身がアプリのものかも見て、サーバー会社のボット確認のページは「確かめられなかった」と数える(下の「dev 環境・stg 環境」の動作確認と同じ)
 
 GitHub 側に要る設定:
 
