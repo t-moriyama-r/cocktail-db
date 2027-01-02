@@ -55,7 +55,6 @@ Bash(git log --oneline -30)
 Bash(git log -p -5 -- *)
 Bash(git ls-files:*)
 Bash(git merge:*)
-Bash(git mv:*)
 Bash(git push origin HEAD)
 Bash(git push origin HEAD:${{ steps.pr.outputs.head }})
 Bash(git push)
@@ -70,7 +69,6 @@ AGENT_WRITE='Bash(bash ${{ runner.temp }}/ai-dev/agent-write.sh:*)'
 # Bash 以外に許すツール
 ALLOWED_OTHER='Read
 Edit(./**)
-Write(./**)
 Glob
 Grep'
 

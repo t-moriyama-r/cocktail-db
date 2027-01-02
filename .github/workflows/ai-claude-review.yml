@@ -114,9 +114,10 @@ jobs:
           github_token: ${{ github.token }}
           # ほかのワークフロー(ai-conflict-resolve.yml など)が GITHUB_TOKEN で起こすと、起こした人が github-actions[bot] になる(#469)
           allowed_bots: coderabbitai,coderabbitai[bot],github-actions,github-actions[bot]
+          # 書けるのは結果を置く ./.ai-review/ の中だけ(書き込みの範囲は Edit(<パス>) で決まり、Write にも効く)
           claude_args: |
             --max-turns 60
-            --allowedTools "Read,Glob,Grep,Write,Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD),Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD --stat),Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD -- *),Bash(git log origin/${{ steps.pr.outputs.base }}..HEAD),Bash(git log origin/${{ steps.pr.outputs.base }}..HEAD -- *),Bash(git log -p origin/${{ steps.pr.outputs.base }}..HEAD -- *)"
+            --allowedTools "Read,Glob,Grep,Edit(./.ai-review/**),Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD),Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD --stat),Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD -- *),Bash(git log origin/${{ steps.pr.outputs.base }}..HEAD),Bash(git log origin/${{ steps.pr.outputs.base }}..HEAD -- *),Bash(git log -p origin/${{ steps.pr.outputs.base }}..HEAD -- *)"
           prompt: |
             リポジトリ ${{ github.repository }} の PR #${{ env.PR }} を、コードレビュアーとしてレビューする。
             ${{ env.REASON_TEXT }}ので、その代わり。
@@ -148,7 +149,7 @@ jobs:
             PR 本文についての指摘は、行に付けられないので、comments ではなく summary に書く。
             指摘は、その場所と、どういう入力・状態でどう壊れるかと、直し方を、日本語で短く書く。
 
-            結果を `.ai-review/review.json` に、次の形の JSON で書く(ほかのファイルは変えない):
+            結果を `./.ai-review/review.json` に、次の形の JSON で書く(ほかのファイルは変えない):
             {"summary": "全体の所見(2〜5 行)", "comments": [{"path": "リポジトリからのパス", "line": 変更後のファイルの行番号, "body": "指摘"}]}
             line は差分で足された・変わった行(変更後の側)にする。指摘が無ければ comments は空の配列にする。
 
