@@ -34,7 +34,7 @@ class Category extends Model
     /**
      * すぐ上の親(閉包表の depth 1 の祖先)。根では null。
      *
-     * @return HasOneThrough<Category, CategoryClosure, $this>
+     * @return HasOneThrough<Category, CategoryClosure, $this, Category|null>
      */
     public function parent(): HasOneThrough
     {

@@ -6,15 +6,16 @@
 # GITHUB_TOKEN で付けたラベルやマージはワークフローを起こさないので、AI のワークフロー(ai-review-loop.yml・ai-draft-sweep.yml)は、
 # 状態を変えた後でこのワークフローを番号付きで呼ぶ(ai-auto-merge.yml も呼ぶときは、そちらに任せて呼ばない)。開いている PR のすべての出し直しは、見回り
 # (ai-review-sweep.yml)が定期的に行うので、途中で止まったジョブが古いラベルを残しても、そこで直る。
+# コンフリクトしている PR(閉じたときを除く)と claude[bot] が push した直後は、pull_request の回が作られない・承認待ちになるので、そのあいだの分も見回りが直す(#855)。
 # 1 回に PR 1 件あたり 10 回ほど API を呼ぶ。GITHUB_TOKEN の上限(1 時間に 1,000 回)をほかの AI のワークフローと分け合うので、
 # すべての PR を出し直すのは見回りと手動のときだけにし、ほかのきっかけでは、その PR だけを出し直す。
 # private のリポジトリでは、動いたジョブは数秒でも 1 分として課金され、if で飛ばしたジョブは課金されない。
 # そのため、状態を変えないイベントは if で落とす
-# PR のコードは checkout しない(pull_request_target で書き込みの権限を持つため)。スクリプトは既定のブランチのものを使う
+# PR のコードは checkout しない(書き込みの権限を持つため)。スクリプトは既定のブランチのものを使う
 name: PR の状態のラベル
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, ready_for_review, converted_to_draft, synchronize, closed, labeled, unlabeled]
   workflow_run:
     workflows: [test]   # CI のワークフロー名に合わせる
@@ -34,7 +35,7 @@ permissions: {}
 concurrency:
   group: >-
     ${{ ((github.event_name == 'workflow_run' && contains(fromJSON('["success","skipped"]'), github.event.workflow_run.conclusion))
-      || (github.event_name == 'pull_request_target' && (github.event.action == 'ready_for_review'
+      || (github.event_name == 'pull_request' && (github.event.action == 'ready_for_review'
         || (github.event.action == 'unlabeled'
           && contains(fromJSON('["needs-human","needs-local","needs-manual","needs-decision","needs-approval","ai-in-actions"]'), github.event.label.name)))))
       && format('pr-status-run-{0}', github.run_id)
@@ -53,13 +54,13 @@ jobs:
     # CI は draft で全ジョブを飛ばす(test.yml)ので、飛ばした回では動かさない
     if: >-
       github.event_name == 'workflow_dispatch'
-      || (github.event_name == 'pull_request_target' && github.event.pull_request.draft
+      || (github.event_name == 'pull_request' && github.event.pull_request.draft
         && (contains(fromJSON('["opened","reopened","converted_to_draft","closed"]'), github.event.action)
           || (github.event.action == 'labeled'
             && (startsWith(github.event.label.name, '状態:')
               || contains(fromJSON('["needs-human","needs-local","needs-manual","needs-decision"]'), github.event.label.name)))
           || (github.event.action == 'unlabeled' && startsWith(github.event.label.name, '状態:'))))
-      || (github.event_name == 'pull_request_target' && !github.event.pull_request.draft && (
+      || (github.event_name == 'pull_request' && !github.event.pull_request.draft && (
         (github.event.action != 'labeled' && github.event.action != 'unlabeled' && github.event.action != 'ready_for_review')
         || startsWith(github.event.label.name, '状態:')
         || (github.event.action == 'labeled'

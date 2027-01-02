@@ -2,7 +2,7 @@
 # evidence-capture.yml がこの PR の証跡を撮ってよいかを決める(#601。親は #487)
 #
 # 使い方: evidence-target.sh <owner/repo> <PR の番号> [--labeled]
-#   --labeled … needs-local のラベルが付いたことで起きた回(pull_request_target の labeled)。次の 2 つも見る
+#   --labeled … needs-local のラベルが付いたことで起きた回(pull_request の labeled)。次の 2 つも見る
 #     - いまも needs-local が付いているか(イベントの時点から外された・閉じられた回で撮らない。RC-07)
 #     - 信頼する人・bot が書いた、いちばん新しい手元に頼むコメント(<!-- ai-dev:needs-local kind=… -->)が kind=evidence か。
 #       push・other で needs-local を付けた PR では撮らない(撮るものが無い)

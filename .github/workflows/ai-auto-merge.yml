@@ -57,7 +57,7 @@ on:
   workflow_run:
     workflows: [test, evidence-gate]   # CI のワークフロー名に合わせる
     types: [completed]
-  pull_request_target:
+  pull_request:
     types: [unlabeled, ready_for_review]
   workflow_dispatch:
     inputs:
@@ -86,7 +86,7 @@ jobs:
     # develop から staging への PR の CI は、head のブランチが develop なので、event が pull_request の回だけを拾う
     if: >-
       github.event_name == 'workflow_dispatch'
-      || (github.event_name == 'pull_request_target' && (github.event.action != 'unlabeled'
+      || (github.event_name == 'pull_request' && (github.event.action != 'unlabeled'
         || contains(fromJSON('["needs-human","needs-local","needs-manual","needs-decision","needs-approval","ai-in-actions","no-auto-merge"]'), github.event.label.name)))
       || (github.event_name == 'pull_request_review' && (github.event.review.user.login == 'coderabbitai[bot]'
         || (github.event.review.user.login == github.repository_owner && contains(github.event.review.body, 'ai-dev:local-review'))))
@@ -106,16 +106,17 @@ jobs:
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
       HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
     steps:
-      # 返信待ちのスレッドを数えるスクリプト。PR のコードではなく、動いているワークフローと同じ版を使う
+      # 返信待ちのスレッドを数えるスクリプト。PR のコードではなく、既定のブランチのものを使う
       - uses: actions/checkout@v6
         with:
-          # pull_request_review の既定の ref は PR のマージ ref なので、既定のブランチに固定する(書き込み権限のジョブで PR 側のスクリプトを動かさない)
+          # pull_request・pull_request_review の既定の ref は PR のマージ ref なので、既定のブランチに固定する(書き込み権限のジョブで PR 側のスクリプトを動かさない)
           ref: ${{ github.event.repository.default_branch }}
           path: .ai-dev
           sparse-checkout: .github/scripts
           persist-credentials: false
 
       - name: 条件を確かめて、マージするか人に知らせる
+        id: decide
         env:
           EVENT_ACTION: ${{ github.event.action }}
           # needs-local・needs-manual が外れた回で、見送ったレビューの依頼を出す(request-review.sh。review-on-push.yml と同じ secret)
@@ -168,8 +169,10 @@ jobs:
             NUMBER=$(bash .ai-dev/.github/scripts/workflow-run-pr.sh "$REPO" "$HEAD_SHA" "$HEAD_BRANCH")
           fi
           [ -n "$NUMBER" ] || skip "PR が見つからない"
+          # 後のステップに渡す前に、番号の形だけを通す(改行などを混ぜて、ほかの値を書き足せないようにする。#851)
+          [[ $NUMBER =~ ^[1-9][0-9]*$ ]] || { echo "::error::PR の番号の形ではない"; exit 1; }
           # 最後のステップ(状態のラベル)に渡す(workflow_run ではジョブの NUMBER が空)。この後で見送っても(skip で終わっても)、ラベルは出し直す
-          echo "PR_NUMBER=$NUMBER" >> "$GITHUB_ENV"
+          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
 
           pr=$(gh pr view "$NUMBER" -R "$REPO" --json state,isDraft,baseRefName,headRefOid,author,labels,mergeable,isCrossRepository,closingIssuesReferences)
           head=$(jq -r .headRefOid <<<"$pr")
@@ -387,8 +390,10 @@ jobs:
       # 前のステップが途中で落ちても出し直す。落ちても見回り(ai-review-sweep.yml)が全 PR を出し直すので、ジョブは止めない
       - name: 状態のラベルを出し直す
         if: always()
-        # PR の番号は、イベントから分かればジョブの NUMBER、CI の終わり(workflow_run)ならコミットから探した PR_NUMBER
+        # PR の番号は、イベントから分かればジョブの NUMBER、CI の終わり(workflow_run)なら前のステップがコミットから探したもの
+        env:
+          FOUND_NUMBER: ${{ steps.decide.outputs.number }}
         run: |
-          n=${PR_NUMBER:-$NUMBER}
+          n=${FOUND_NUMBER:-$NUMBER}
           [ -n "$n" ] || { echo "PR が分からないので、状態のラベルは出し直さない"; exit 0; }
           bash .ai-dev/.github/scripts/pr-status.sh "$REPO" "$n" || echo "::warning::#$n の状態のラベルを付け替えられなかった"

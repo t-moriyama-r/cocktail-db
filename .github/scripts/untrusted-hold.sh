@@ -4,8 +4,10 @@
 # 使い方: untrusted-hold.sh <owner/repo> <PR か issue の番号>
 #
 # 終わりのコード: 0 … 動かしてよい / 1 … 動かさない(信頼しないものがある)/ 2 … 引数の誤り /
-#   3 … 動かさない(PR・issue・コメントを読めなかった)
-# 呼ぶ側は 0 以外をすべて「動かさない」として扱う。読めなかったことを人に知らせたい呼ぶ側(evidence-capture.yml)だけが 3 を見分ける
+#   3 … 動かさない(PR・issue・コメントを読めなかった) /
+#   4 … 動かさない(信頼しないものがあるが、頼むコメント・ラベルを書けなかった)
+# 呼ぶ側は 0 以外をすべて「動かさない」として扱う。次の回が来ない呼ぶ側(evidence-capture.yml・ai-decision-loop.yml・ai-review-loop.yml の resume)は、
+# 1 と 3・4 を見分けて、止まったことを人に知らせる
 #
 # Claude Code は PR・issue のコメントを読み、書き込みのできる権限で動く。public のリポジトリでは誰でもコメントできるので、
 # 外部の人のコメントで指示を渡されないよう、信頼しないもの(決め方は trust.jq)があれば動かさない。
@@ -14,13 +16,15 @@
 # 信頼しないものがあれば、その URL を並べたコメントを 1 回だけ書き(同じ中身のコメントがもうあれば書かない)、needs-human を付ける。
 # needs-human の付いた PR・issue は、AI のワークフローが拾わず、ai-auto-merge.yml もマージしない。
 # 読めなかったときは、たまたまの失敗のこともあるので、このスクリプトはコメントもラベルも付けずに 3 で止める(次の回で確かめ直す)。
-# 次の回が来ない呼ぶ側(evidence-capture.yml は needs-local が付いたときだけ起きる)は、3 を見て読めなかったことを PR にコメントする(#688)
+# 次の回が来ない呼ぶ側(evidence-capture.yml は needs-local が付いたとき、ほかの 2 つはオーナーがコメントしたときだけ起きる)は、
+# 3 を見て、読めなかったことを PR・issue にコメントする(#688・#863)
 set -euo pipefail
 
 USAGE="使い方: untrusted-hold.sh <owner/repo> <PR か issue の番号>"
 HERE=$(cd "$(dirname "$0")" && pwd)
 MARK='<!-- ai-dev:untrusted -->'
 READ_FAILED=3
+WRITE_FAILED=4
 
 untrusted_hold() {
   local repo=${1:-} n=${2:-} numbers is_pr closing found body marked
@@ -61,9 +65,9 @@ untrusted_hold() {
     return $READ_FAILED
   fi
   if ! all_asked "$found" "$marked"; then
-    gh api "repos/$repo/issues/$n/comments" -f body="$body" >/dev/null
+    gh api "repos/$repo/issues/$n/comments" -f body="$body" >/dev/null || return "$WRITE_FAILED"
   fi
-  gh api -X POST "repos/$repo/issues/$n/labels" -f "labels[]=needs-human" >/dev/null
+  gh api -X POST "repos/$repo/issues/$n/labels" -f "labels[]=needs-human" >/dev/null || return "$WRITE_FAILED"
   return 1
 }
 

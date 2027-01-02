@@ -10,7 +10,7 @@
 #
 # 確かめること(この順。1 つ目の失敗で止め、通ったもの・止まったものを出す):
 #   up          /up が 200
-#   hello       /api/hello が 200(deploy.yml の Smoke test と同じ)
+#   hello       /api/hello が 200(中身までは見ない。deploy.yml の Smoke test は中身も見る)
 #   category    /detail/category/<旧の ID> が 301 で /category/<数字> へ(--legacy-category のときだけ)
 #   admin       /Cocktail/admin が 301 で /admin へ(#78)
 #   count       /api/cocktails/count が 200 で件数を返す(--expect-count のときは件数も比べる)

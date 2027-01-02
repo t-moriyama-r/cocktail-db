@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# ci-check-runs.sh のテスト(TC-367-01〜・TC-387-01〜・TC-776-01〜)。gh を、決まった JSON を返す偽物に差し替えて流す。GitHub には触らない。
+# ci-check-runs.sh のテスト(TC-367-01〜・TC-387-01〜・TC-776-01〜・TC-855-01〜)。gh を、決まった JSON を返す偽物に差し替えて流す。GitHub には触らない。
 # ai-auto-merge.yml と同じく、出た配列から「終わっていない」「失敗している」チェックの名前を出して確かめる。
 #
 # 使い方: .github/scripts/tests/ci-check-runs.test.sh
@@ -17,14 +17,18 @@ PASSED=0
 
 main() {
 	setup_fake_gh
-	# check suite の id: 1 = test.yml(pull_request)、2 = pr-status.yml(pull_request_target)、3 = notify-needs-human.yml(pull_request_target)、
+	# check suite の id: 1 = test.yml(pull_request)、2 = pr-status.yml(pull_request)、3 = notify-needs-human.yml(pull_request)、
 	# 4 = ai-review-loop.yml(pull_request_review)、5 = ai-review-loop.yml(pull_request_review_comment)、6 = evidence-gate.yml(pull_request)、
-	# 7 = ci-rerun.yml(pull_request_target)、8 = test.yml(workflow_dispatch)、9 = CodeRabbit(Actions の実行なし)、
-	# 10 = CodeQL の既定の設定(dynamic)、11 = GitHub Actions 以外のアプリ(CodeQL の結果。Actions の実行なし)
-	RUNS="[$(wf test.yml pull_request 1),$(wf pr-status.yml pull_request_target 2),$(wf notify-needs-human.yml pull_request_target 3),\
+	# 7 = ci-rerun.yml(pull_request)、8 = test.yml(workflow_dispatch)、9 = CodeRabbit(Actions の実行なし)、
+	# 10 = CodeQL の既定の設定(dynamic)、11 = GitHub Actions 以外のアプリ(CodeQL の結果。Actions の実行なし)、
+	# 12 = branch-flow.yml(pull_request)、13 = evidence-capture.yml(pull_request)、14 = notify-workflow-merged.yml(pull_request)、
+	# 15 = ai-auto-merge.yml(pull_request)、16 = notify-needs-human.yml(schedule)
+	RUNS="[$(wf test.yml pull_request 1),$(wf pr-status.yml pull_request 2),$(wf notify-needs-human.yml pull_request 3),\
 		$(wf ai-review-loop.yml pull_request_review 4),$(wf ai-review-loop.yml pull_request_review_comment 5),\
-		$(wf evidence-gate.yml pull_request 6),$(wf ci-rerun.yml pull_request_target 7),$(wf test.yml workflow_dispatch 8),\
-		$(jq -nc '{path: "dynamic/github-code-scanning/codeql", event: "dynamic", check_suite_id: 10}')]"
+		$(wf evidence-gate.yml pull_request 6),$(wf ci-rerun.yml pull_request 7),$(wf test.yml workflow_dispatch 8),\
+		$(jq -nc '{path: "dynamic/github-code-scanning/codeql", event: "dynamic", check_suite_id: 10}'),\
+		$(wf branch-flow.yml pull_request 12),$(wf evidence-capture.yml pull_request 13),$(wf notify-workflow-merged.yml pull_request 14),\
+		$(wf ai-auto-merge.yml pull_request 15),$(wf notify-needs-human.yml schedule 16)]"
 
 	check TC-367-01 'label だけが実行中なら、それを理由に見送らない(#353)' \
 		"[$(run backend 1 completed success),$(run frontend 1 completed success),$(run label 2 in_progress null)]" \
@@ -102,6 +106,25 @@ $(run rerun 7 in_progress null),$(run review 4 in_progress null),$(run resume 5 
 	check_large_runs TC-776-01 'ワークフローの実行の一覧が 128 KiB を超えても、チェックを出す' \
 		"[$(run backend 1 completed success),$(run label 2 in_progress null)]" \
 		'pending=|failed=|names=backend'
+
+	# 開発の仕組みのワークフローも CI と同じ pull_request で動くので、ファイルで見分ける(#855)
+	check TC-855-01 'pull_request で動いた開発の仕組みのジョブは、実行中・失敗でも数えない' \
+		"[$ci_ok,$(run label 2 completed failure),$(run rerun 7 queued null),$(run gate 13 in_progress null),$(run capture 13 completed failure),\
+$(run notify 14 completed failure),$(run other 15 in_progress null)]" \
+		'pending=|failed=|names=backend,evidence-gate|nowait'
+	check TC-855-02 'branch-flow(pull_request)は CI として残し、失敗していれば出す' \
+		"[$ci_ok,$(run branch-flow 12 completed failure)]" \
+		'pending=|failed=branch-flow|names=backend,evidence-gate,branch-flow'
+	check TC-855-03 'branch-flow は終わっても呼び直さないので、実行中なら終わるまで待つ' \
+		"[$ci_ok,$(run branch-flow 12 in_progress null)]" \
+		'pending=|failed=|names=backend,evidence-gate,branch-flow' \
+		"[$ci_ok,$(run branch-flow 12 completed success)]"
+	check TC-855-04 '開発の仕組みのワークフローは、pull_request 以外(定期実行)の回でも数えない' \
+		"[$ci_ok,$(run digest 16 completed failure)]" \
+		'pending=|failed=|names=backend,evidence-gate'
+	check_workflow_list TC-855-06 'pull_request で動くワークフローのうち、開発の仕組みに数えないのは CI と release-tag だけ' \
+		'branch-flow.yml,evidence-gate.yml,release-tag.yml,test.yml'
+	check_no_target TC-855-07 'ワークフローの on・式に pull_request_target が残っていない(公開リポジトリでは起動に失敗する)'
 
 	echo "passed: $PASSED, failed: $FAILED"
 	[ "$FAILED" -eq 0 ]
@@ -186,6 +209,22 @@ judge() {
 		actual="exit $?"
 	fi
 	result "$id" "$title" "$expected" "$actual"
+}
+
+# workflows_on <イベント>: .github/workflows/ のうち、on にそのイベントを書いたファイルの名前を 1 行ずつ出す
+workflows_on() { (cd "$HERE/../../workflows" && grep -lE "^  $1:" -- *.yml); }
+
+# 新しく pull_request で動かしたワークフローを automation-runs.jq に足し忘れると、CI と数えてマージできる PR が止まるので、一覧を突き合わせる
+check_workflow_list() {
+	local id=$1 title=$2 expected=$3 actual
+	actual=$(workflows_on pull_request | jq -Rrn -L "$HERE/.." 'include "automation-runs";
+		[inputs | select({event: "pull_request", path: ".github/workflows/\(.)"} | automation | not)] | sort | join(",")')
+	result "$id" "$title" "$expected" "$actual"
+}
+
+# コメントのほかの行(on・if・ref などの式)に pull_request_target が残っているファイル。on だけ書き換えて式に残すと、if がいつも真になる
+check_no_target() {
+	result "$1" "$2" '' "$(cd "$HERE/../../workflows" && grep -E '^[^#]*pull_request_target' -- *.yml | cut -d: -f1 | sort -u | paste -sd, -)"
 }
 
 # check_fails <ID> <名前> <失敗させる API(fail- の後ろ)> [チェック]

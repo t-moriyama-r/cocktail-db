@@ -35,14 +35,16 @@ echo "prs=$prs" >> "$GITHUB_OUTPUT"
 
 - Claude Code を動かすジョブには、ワークフローを起こす権限(`actions: write`)を渡さない。ワークフローを呼ぶのは、Claude Code を動かさない別のジョブにする
 - `--allowedTools` の `Bash(cmd:*)` は前方一致なので、引数で絞る。PR の番号で絞るときは、番号の後ろまで書く(`gh pr comment 12:*` は `gh pr comment 123` にも効く)
+- 後ろを自由にした形(`:*`)は、オプションを足せる。`gh pr comment <番号> --body:*` でも、後ろにほかの番号・`--repo`・`--body-file=<外のファイル>` を足せる。書き込み・コミットは、先と渡せるファイルを確かめる `agent-write.sh` を通す。git のパスは `--` の後ろだけを自由にする
+- `Read`・`Grep`・`Glob` も、名前だけで渡すとどのファイルも読める。`Read(./**)` のように範囲を書く
 - `Bash(gh api:*)`・`Bash(jq:*)` のように引数を絞れないものは、環境変数(トークン)を読める・何でも書けると考えて、渡すかを決める
 
 ```yaml
 # 悪い: 番号の前方一致で、ほかの PR にもコメント・編集できる
 --allowedTools "Bash(gh pr comment ${{ env.PR }}:*),Bash(gh pr edit:*)"
 
-# 良い: 番号の後ろのオプションまで書き、使う操作だけを渡す
---allowedTools "Bash(gh pr comment ${{ env.PR }} --body:*),Bash(gh pr edit ${{ env.PR }} --add-label needs-human)"
+# 良い: ラベルは値まで書いて固定し、本文のある書き込みは agent-write.sh を通す
+--allowedTools "Bash(gh pr edit ${{ env.PR }} --add-label needs-human),Bash(bash ${{ runner.temp }}/ai-dev/agent-write.sh:*)"
 ```
 
 ## RC-03: concurrency は、ジョブの if より前に評価される
@@ -73,7 +75,7 @@ concurrency:
 `actions/checkout` は既定で、ジョブのトークンを `.git/config` に書き残す。その後に動くもの(依存のインストールスクリプト・PR 側のスクリプト・Claude Code)がトークンを読めて、ジョブの書き込みの権限を使える。
 
 - checkout には `persist-credentials: false` を付ける。push が要るジョブだけ外し、外す理由をコメントに書く
-- 書き込みの権限を持つジョブ(`pull_request_target`・`pull_request_review` など)で、PR 側のコードを checkout して動かさない。スクリプトは既定のブランチから取る
+- 書き込みの権限を持つジョブ(`pull_request`・`pull_request_review` などで動く `pr-status.yml`・`ai-auto-merge.yml` など)で、PR 側のコードを checkout して動かさない。スクリプトは既定のブランチから取る
 
 ```yaml
 # 良い: 既定のブランチのスクリプトだけを取り、トークンを残さない(ai-auto-merge.yml)

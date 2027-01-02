@@ -34,11 +34,10 @@ jobs:
           php-version: '8.4'
           tools: composer:v2
 
+      # npm のキャッシュは使わない。既定のブランチで動くほかのワークフローが書いたキャッシュを、サーバーに出すビルドに混ぜないため(#851)
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
 
       - name: Build frontend into backend/public/spa
         working-directory: frontend
@@ -90,6 +89,14 @@ jobs:
           "
 
       - name: Smoke test
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        # 200 が返ることだけを見ると、サーバー会社のボット確認のページ(200 で返る)をアプリと取り違える(#866)。中身がアプリのものかを見て、
+        # GitHub Actions から確かめられない回のために、サーバーの上からも確かめる。見るもの・終了コードは deploy-smoke.sh の先頭にある
         run: |
-          curl -fsS "${{ vars.APP_URL }}/up" > /dev/null
-          curl -fsS "${{ vars.APP_URL }}/api/hello"
+          server=0
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "${{ secrets.MIXHOST_SSH_USER }}@${{ secrets.MIXHOST_SSH_HOST }}" \
+            "exec bash -s -- check-public '${APP_URL}'" <.github/scripts/deploy-smoke.sh || server=$?
+          runner=0
+          bash .github/scripts/deploy-smoke.sh check-public "$APP_URL" || runner=$?
+          bash .github/scripts/deploy-smoke.sh verdict "$server" "$runner"
