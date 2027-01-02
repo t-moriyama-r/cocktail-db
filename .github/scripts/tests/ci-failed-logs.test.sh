@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# ci-failed-logs.sh のテスト(TC-591-01〜)。gh を、決まった JSON・ログを返す偽物に差し替えて流す。GitHub には触らない。
+# ci-failed-logs.sh のテスト(TC-591-01〜・TC-855-05)。gh を、決まった JSON・ログを返す偽物に差し替えて流す。GitHub には触らない。
 # 書き出したファイルに、どの回のログが入ったか(入らなかったか)を確かめる。
 #
 # 使い方: .github/scripts/tests/ci-failed-logs.test.sh
@@ -26,9 +26,12 @@ main() {
 	absent TC-591-03 '同じワークフローで後の回が成功していれば、前の失敗は書き出さない' 'LOG-21'
 	contains TC-591-04 '失敗した回が無ければ、無いと書く' '失敗した CI の回は無い'
 
-	prepare "[$(wf 31 3 pr-status.yml pull_request_target failure 2026-11-01T00:00:00Z),$(wf 32 4 ai-review-loop.yml pull_request_review failure 2026-11-01T00:00:00Z)]"
-	absent TC-591-05 '開発の仕組みのワークフロー(pull_request_target など)の失敗は書き出さない' 'LOG-31'
+	prepare "[$(wf 31 3 pr-status.yml pull_request failure 2026-11-01T00:00:00Z),$(wf 32 4 ai-review-loop.yml pull_request_review failure 2026-11-01T00:00:00Z)]"
+	absent TC-591-05 '開発の仕組みのワークフロー(pr-status.yml)の失敗は、CI と同じ pull_request で動いた回でも書き出さない' 'LOG-31'
 	absent TC-591-06 '開発の仕組みのワークフロー(pull_request_review)の失敗は書き出さない' 'LOG-32'
+
+	prepare "[$(wf 35 7 branch-flow.yml pull_request failure 2026-11-01T00:00:00Z)]"
+	contains TC-855-05 'branch-flow の失敗は CI の失敗として書き出す' 'LOG-35'
 
 	prepare "[$(wf 41 1 test.yml pull_request timed_out 2026-11-01T00:00:00Z),$(wf 42 5 branch-flow.yml pull_request cancelled 2026-11-01T00:00:00Z)]"
 	contains TC-591-07 'timed_out も失敗として書き出す' 'LOG-41'
@@ -92,7 +95,7 @@ setup_fake_gh() {
 # 回: id・workflow_id・ファイル名・イベント・conclusion・作った時刻
 wf() {
 	jq -nc --argjson id "$1" --argjson w "$2" --arg n "$3" --arg e "$4" --arg c "$5" --arg t "$6" \
-		'{id: $id, workflow_id: $w, name: $n, event: $e, status: "completed", conclusion: $c, created_at: $t, html_url: ("https://github.com/o/r/actions/runs/" + ($id | tostring))}'
+		'{id: $id, workflow_id: $w, name: $n, path: (".github/workflows/" + $n), event: $e, status: "completed", conclusion: $c, created_at: $t, html_url: ("https://github.com/o/r/actions/runs/" + ($id | tostring))}'
 }
 
 prepare() {

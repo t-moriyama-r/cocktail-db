@@ -5,12 +5,13 @@ name: branch-flow
 # release 向けの PR では、タイトルが「【運用】release vX.Y.Z」の形で、版が前のタグより大きいかも確かめる(#334。決まりは CLAUDE.md の手順 9)。
 # マージしたらその版のタグと GitHub Release を作る(release-tag.yml)。staging 向けの PR のタイトルは、文書の決まりだけで確かめない
 # staging・release の保護で、このジョブ(branch-flow)を必須のチェックにしている
-# pull_request_target で、PR の中の定義ではなく既定のブランチ(develop)にあるこのファイルで動かす。
-# pull_request だと、PR の中でこのファイルを書き換えれば、決まった元でないブランチからの PR でも判定を通せてしまうため(#205)。
+# 公開リポジトリでは GitHub が pull_request_target を既定で止めるので、pull_request で動かす(#855)。このファイルの定義は PR の側のものが使われ、
+# このリポジトリのブランチに push できる人なら、PR の中で書き換えて判定を通せてしまう(#205 で防いでいたもの)。
+# staging・release へのマージは必ず人がするので、そのときに PR の元のブランチと差分を見る。
 # PR のコードは checkout も実行もしない(使うスクリプトも既定のブランチから取る。RC-04)。
-# 向き先の release から取ると、release にスクリプトがまだ無い最初の版が必ず落ち、定義とスクリプトの版もずれる(#851)
+# 向き先の release から取ると、release にスクリプトがまだ無い最初の版が必ず落ち、判定の版も古いままになる(#851)
 on:
-  pull_request_target:
+  pull_request:
     branches: [staging, release]
     # 向き先・タイトルを変えたときにも確かめ直す
     types: [opened, synchronize, reopened, edited]
@@ -41,7 +42,7 @@ jobs:
           fi
           echo "$BASE <- $expected"
 
-      # 既定のブランチのスクリプトを取る(このファイルの定義と同じ版)。PR の head は取らない
+      # 既定のブランチのスクリプトを取る。PR の head は取らない
       - uses: actions/checkout@v7
         if: github.base_ref == 'release'
         with:

@@ -2,7 +2,7 @@
 # Actions の Claude Code が needs-local kind=evidence を付けた PR で、evidence-capture.yml を workflow_dispatch で起こす(#686。親は #487)
 #
 # GITHUB_TOKEN で付けたラベルはワークフローを起こさないので、Actions の中の Claude Code が付けた needs-local では、
-# evidence-capture.yml の pull_request_target の labeled が起きない。Claude Code を動かした後のジョブ(Claude Code を動かさないジョブ。RC-02)が、
+# evidence-capture.yml の pull_request の labeled が起きない。Claude Code を動かした後のジョブ(Claude Code を動かさないジョブ。RC-02)が、
 # これで起こす(ai-review-loop.yml の notify-resume・notify-review、ai-draft-sweep.yml の notify)。
 #
 # 使い方: evidence-kick.sh <owner/repo> <PR の番号> <Claude Code を動かす前のラベル(カンマ区切り。無ければ空)>

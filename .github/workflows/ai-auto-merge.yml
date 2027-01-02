@@ -57,7 +57,7 @@ on:
   workflow_run:
     workflows: [test, evidence-gate]   # CI のワークフロー名に合わせる
     types: [completed]
-  pull_request_target:
+  pull_request:
     types: [unlabeled, ready_for_review]
   workflow_dispatch:
     inputs:
@@ -86,7 +86,7 @@ jobs:
     # develop から staging への PR の CI は、head のブランチが develop なので、event が pull_request の回だけを拾う
     if: >-
       github.event_name == 'workflow_dispatch'
-      || (github.event_name == 'pull_request_target' && (github.event.action != 'unlabeled'
+      || (github.event_name == 'pull_request' && (github.event.action != 'unlabeled'
         || contains(fromJSON('["needs-human","needs-local","needs-manual","needs-decision","needs-approval","ai-in-actions","no-auto-merge"]'), github.event.label.name)))
       || (github.event_name == 'pull_request_review' && (github.event.review.user.login == 'coderabbitai[bot]'
         || (github.event.review.user.login == github.repository_owner && contains(github.event.review.body, 'ai-dev:local-review'))))
@@ -106,10 +106,10 @@ jobs:
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
       HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
     steps:
-      # 返信待ちのスレッドを数えるスクリプト。PR のコードではなく、動いているワークフローと同じ版を使う
+      # 返信待ちのスレッドを数えるスクリプト。PR のコードではなく、既定のブランチのものを使う
       - uses: actions/checkout@v6
         with:
-          # pull_request_review の既定の ref は PR のマージ ref なので、既定のブランチに固定する(書き込み権限のジョブで PR 側のスクリプトを動かさない)
+          # pull_request・pull_request_review の既定の ref は PR のマージ ref なので、既定のブランチに固定する(書き込み権限のジョブで PR 側のスクリプトを動かさない)
           ref: ${{ github.event.repository.default_branch }}
           path: .ai-dev
           sparse-checkout: .github/scripts

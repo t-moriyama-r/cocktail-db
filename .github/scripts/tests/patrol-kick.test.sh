@@ -49,9 +49,9 @@ main() {
 
 	reset
 	ran ci-rerun.yml schedule "$(ago 120)"
-	ran ci-rerun.yml pull_request_target "$(ago 1)"
+	ran ci-rerun.yml pull_request "$(ago 1)"
 	run
-	expect TC-269-06 'PR 1 件だけを見る回(pull_request_target)は見回りに数えない' "$(dispatched)" 'ci-rerun.yml -R o/r'
+	expect TC-269-06 'PR 1 件だけを見る回(pull_request)は見回りに数えない' "$(dispatched)" 'ci-rerun.yml -R o/r'
 
 	reset
 	ran ai-conflict-resolve.yml schedule "$(ago 120)"
