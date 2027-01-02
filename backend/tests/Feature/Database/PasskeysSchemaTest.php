@@ -13,7 +13,8 @@ it('TC-311-21: passkeys の列・unique・外部キー(ユーザーを消すと�
         'user_id' => ['bigint(20) unsigned', false, null],
         'name' => ['varchar(255)', false, null],
         'credential_id' => ['varchar(255)', false, null],
-        'credential' => ['longtext', false, null],
+        // MariaDB の json は「longtext + JSON_VALID の制約」で、Laravel はこの組を json と読む(制約が外れると longtext になって落ちる)
+        'credential' => ['json', false, null],
         'last_used_at' => ['timestamp', true, 'NULL'],
         'created_at' => ['timestamp', true, 'NULL'],
         'updated_at' => ['timestamp', true, 'NULL'],
