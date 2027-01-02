@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # Claude Code を動かすワークフローすべてで、渡すツールが広がっていないことのテスト(TC-863-01〜)。GitHub には触らない。
-# ai-review-loop.yml は、review-loop-tools.test.sh がさらに細かく確かめる。
+# ワークフローごとの一覧と、そのまま比べる(ai-review-loop.yml の一覧は review-loop-tools.test.sh が確かめる)。
+# 一覧を直すときに広い形を書いてしまわないよう、広い形の決まった書き方も別に探す。
 #
 # 使い方: .github/scripts/tests/claude-tools.test.sh
 
@@ -25,6 +26,107 @@ ai-decision-loop.yml 1
 ai-draft-sweep.yml 1
 ai-review-loop.yml 2'
 
+# 許すツール(この並びのまま。変えるときは、ここも同じ PR で直す。黙って広げさせないため)。
+# ai-review-loop.yml の一覧は review-loop-tools.test.sh にある
+tools_of() {
+	case $1 in
+	ai-claude-review.yml) echo 'Read
+Glob
+Grep
+Edit(./.ai-review/**)
+Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD)
+Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD --stat)
+Bash(git diff origin/${{ steps.pr.outputs.base }}...HEAD -- *)
+Bash(git log origin/${{ steps.pr.outputs.base }}..HEAD)
+Bash(git log origin/${{ steps.pr.outputs.base }}..HEAD -- *)
+Bash(git log -p origin/${{ steps.pr.outputs.base }}..HEAD -- *)' ;;
+	ai-conflict-resolve.yml) echo 'Read
+Edit(./**)
+Glob
+Grep
+Bash(git merge:*)
+Bash(git diff)
+Bash(git diff --stat)
+Bash(git diff --name-only)
+Bash(git diff --name-only --diff-filter=U)
+Bash(git diff --check)
+Bash(git diff --cached)
+Bash(git diff --cached --stat)
+Bash(git diff --cached --name-only)
+Bash(git diff HEAD)
+Bash(git diff -- *)
+Bash(git diff --cached -- *)
+Bash(git diff HEAD -- *)
+Bash(git log ${{ env.BASE }}..HEAD -- *)
+Bash(git log HEAD..${{ env.BASE }} -- *)
+Bash(git log --oneline -30)
+Bash(git log --oneline -30 -- *)
+Bash(git log -p -5 -- *)
+Bash(git show HEAD)
+Bash(git show --stat HEAD)
+Bash(git show HEAD -- *)
+Bash(git status:*)
+Bash(git ls-files:*)
+Bash(git rev-parse:*)
+Bash(git checkout --ours:*)
+Bash(git checkout --theirs:*)
+Bash(git add:*)
+Bash(git commit:*)
+Bash(git push origin HEAD:${{ matrix.pr.branch }})
+Bash(gh pr diff ${{ env.PR }})
+Bash(gh pr diff ${{ env.PR }} --name-only)
+Bash(gh pr comment ${{ env.PR }} --body:*)
+Bash(gh pr comment ${{ env.PR }} --body-file:*)
+Bash(gh pr edit ${{ env.PR }} --add-label needs-human)
+Bash(gh pr edit ${{ env.PR }} --add-label needs-local)
+Bash(bash ${{ runner.temp }}/ai-dev/syntax-check.sh:*)' ;;
+	ai-decision-loop.yml) echo 'Read
+Edit(./.ai-decision/**)
+Glob
+Grep
+Bash(gh issue edit ${{ env.ISSUE }} --body-file:*)
+Bash(gh issue edit ${{ env.ISSUE }} --remove-label needs-decision)
+Bash(gh issue comment ${{ env.ISSUE }} --body:*)
+Bash(gh issue comment ${{ env.ISSUE }} --body-file:*)' ;;
+	ai-draft-sweep.yml) echo 'Read
+Edit(./**)
+Glob
+Grep
+Bash(git status:*)
+Bash(git diff)
+Bash(git diff --stat)
+Bash(git diff --name-only)
+Bash(git diff --check)
+Bash(git diff --cached)
+Bash(git diff --cached --stat)
+Bash(git diff --cached --name-only)
+Bash(git diff HEAD)
+Bash(git diff -- *)
+Bash(git diff --cached -- *)
+Bash(git diff HEAD -- *)
+Bash(git log --oneline -30)
+Bash(git log --oneline -30 -- *)
+Bash(git log -p -5 -- *)
+Bash(git show HEAD)
+Bash(git show --stat HEAD)
+Bash(git show HEAD -- *)
+Bash(git add:*)
+Bash(git commit:*)
+Bash(git push)
+Bash(git push origin HEAD)
+Bash(gh pr diff ${{ env.PR }})
+Bash(gh pr diff ${{ env.PR }} --name-only)
+Bash(gh pr checks ${{ env.PR }})
+Bash(gh pr ready ${{ env.PR }})
+Bash(gh pr comment ${{ env.PR }} --body:*)
+Bash(bash ${{ runner.temp }}/ai-dev/agent-write.sh:*)
+Bash(gh pr edit ${{ env.PR }} --add-label needs-human)
+Bash(gh pr edit ${{ env.PR }} --add-label needs-local)
+Bash(gh pr edit ${{ env.PR }} --add-label needs-manual)
+Bash(gh pr edit ${{ env.PR }} --remove-label ai-in-actions)' ;;
+	esac
+}
+
 main() {
 	expect TC-863-01 'Claude Code を動かすワークフローと、許すツールを書いたところの数が、一覧のとおり(増えたら下の確かめに入る)' \
 		"$(for f in "$WORKFLOWS"/*.yml; do runs "$f"; done)" "$RUNS"
@@ -33,6 +135,8 @@ main() {
 	while read -r name _; do
 		file="$WORKFLOWS/$name"
 		expect TC-863-02 "$name: 引数を絞れていない形・決まった場所の外に書ける形・その場でコメントを読める形が無い" "$(entries "$file" | broad)" ''
+		[ "$name" = ai-review-loop.yml ] ||
+			expect TC-863-08 "$name: 許すツールが一覧のとおり(増えても減っても落ちる)" "$(entries "$file")" "$(tools_of "$name")"
 		expect TC-863-03 "$name: --allowedTools のほかに、権限を変える書き方が無い" "$(other_grants "$file")" ''
 	done <<<"$RUNS"
 
@@ -105,7 +209,7 @@ entries() { sed -n 's/^            --allowedTools "\([^"]*\)"$/\1/p' "$1" | tr '
 
 # 渡してはいけない形を出す(1 行に 1 つ読む)。引数が自由だと、仕事に要らないことまでできるもの
 broad() {
-	grep -E '^(Edit|Write|Bash|Web.*|(Edit|Write)\([^.].*)$|^Bash\((git(:\*| (mv|grep|config|-c)|( (diff|log|show|push)):\*)|(ba)?sh(:\*| -)|php|node|npm|composer|curl|wget|gh(:\*| api| (pr|issue|run) view| pr(:\*| merge)))'
+	grep -E '^(Edit|Write|Bash|Web.*|(Edit|Write)\([^.].*|(Edit|Write)\(\.\..*)$|^Bash\((git(:\*| (mv|grep|config|-c)|( (diff|log|show|push)):\*)|(ba)?sh(:\*| -)|php|node|npm|composer|curl|wget|gh(:\*| api| (pr|issue|run) view| pr(:\*| merge)))'
 }
 
 # Claude Code のアクションに渡すもののうち、知っている項目と、claude_args の決まった 3 つ(1 行に 1 つ)でないものを出す

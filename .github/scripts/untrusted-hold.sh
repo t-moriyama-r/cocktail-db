@@ -4,9 +4,10 @@
 # 使い方: untrusted-hold.sh <owner/repo> <PR か issue の番号>
 #
 # 終わりのコード: 0 … 動かしてよい / 1 … 動かさない(信頼しないものがある)/ 2 … 引数の誤り /
-#   3 … 動かさない(PR・issue・コメントを読めなかった)
+#   3 … 動かさない(PR・issue・コメントを読めなかった) /
+#   4 … 動かさない(信頼しないものがあるが、頼むコメント・ラベルを書けなかった)
 # 呼ぶ側は 0 以外をすべて「動かさない」として扱う。次の回が来ない呼ぶ側(evidence-capture.yml・ai-decision-loop.yml・ai-review-loop.yml の resume)は、
-# 3 を見分けて、読めなかったことを人に知らせる
+# 1 と 3・4 を見分けて、止まったことを人に知らせる
 #
 # Claude Code は PR・issue のコメントを読み、書き込みのできる権限で動く。public のリポジトリでは誰でもコメントできるので、
 # 外部の人のコメントで指示を渡されないよう、信頼しないもの(決め方は trust.jq)があれば動かさない。
@@ -23,6 +24,7 @@ USAGE="使い方: untrusted-hold.sh <owner/repo> <PR か issue の番号>"
 HERE=$(cd "$(dirname "$0")" && pwd)
 MARK='<!-- ai-dev:untrusted -->'
 READ_FAILED=3
+WRITE_FAILED=4
 
 untrusted_hold() {
   local repo=${1:-} n=${2:-} numbers is_pr closing found body marked
@@ -63,9 +65,9 @@ untrusted_hold() {
     return $READ_FAILED
   fi
   if ! all_asked "$found" "$marked"; then
-    gh api "repos/$repo/issues/$n/comments" -f body="$body" >/dev/null
+    gh api "repos/$repo/issues/$n/comments" -f body="$body" >/dev/null || return "$WRITE_FAILED"
   fi
-  gh api -X POST "repos/$repo/issues/$n/labels" -f "labels[]=needs-human" >/dev/null
+  gh api -X POST "repos/$repo/issues/$n/labels" -f "labels[]=needs-human" >/dev/null || return "$WRITE_FAILED"
   return 1
 }
 

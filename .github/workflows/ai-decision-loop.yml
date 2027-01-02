@@ -72,7 +72,7 @@ jobs:
           rc=0
           bash .github/scripts/untrusted-hold.sh "$REPO" "$ISSUE" || rc=$?
           [ "$rc" = 0 ] || echo "held=true" >> "$GITHUB_OUTPUT"
-          # 1 は、止めたことを untrusted-hold.sh が issue に書いている。それ以外は読めなかったので、失敗にして最後の手順で知らせる
+          # 1 は、止めたことを untrusted-hold.sh が issue に書いている。それ以外は読めなかったか、書けなかったので、失敗にして最後の手順で知らせる
           # (オーナーのコメントでしか起きないので、黙って見送ると返信が読まれないまま残る)
           [ "$rc" -le 1 ] || exit "$rc"
 
@@ -192,7 +192,7 @@ jobs:
         run: |
           gh issue comment "$ISSUE" -R "$REPO" --body "<!-- ai-dev:agent --> <!-- ai-dev:decision-not-applied -->
           [この返信]($COMMENT_URL)は、Claude Code が動かなかったので、まだ反映していない([実行の記録]($RUN_URL))。
-          使用量の上限・トークンの期限切れ・GitHub から読めないことなどが直ったら、実行の記録の画面で Re-run するか、もう一度コメントする"
+          使用量の上限・トークンの期限切れ・GitHub の不調などが直ったら、実行の記録の画面で Re-run するか、もう一度コメントする"
 
   # エージェントが返信を読んだうえで、改めて判断を頼んだときだけ Slack に知らせ直す。
   # ラベルが残っていても、頼むコメントが今回の返信より後に無ければ、人に新しく頼むことは無い

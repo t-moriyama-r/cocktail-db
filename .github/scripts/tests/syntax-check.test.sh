@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# syntax-check.sh のテスト(TC-863-11〜19)。一時ディレクトリのファイルで流す。
+# syntax-check.sh のテスト(TC-863-11〜20・24)。一時ディレクトリのファイルで流す。
 #
 # 使い方: .github/scripts/tests/syntax-check.test.sh
 
@@ -43,6 +43,15 @@ main() {
 	expect TC-863-17 '- で始まる名前のファイルも確かめる' "$RC|$([ -e ran ] && echo ran)" '0|'
 	run
 	expect TC-863-18 'ファイルが無ければ 2 で終わる' "$RC" 2
+
+	printf '<?php touch("ran");\n' >good.php
+	printf 'require("fs").writeFileSync("ran", "");\n' >good.js
+	run good.php good.js
+	expect TC-863-20 'PHP・JavaScript も、確かめるだけで中身を動かさない' "$RC|$([ -e ran ] && echo ran)" '0|'
+	printf '<?php if (\n' >bad.php
+	printf 'if (\n' >bad.js
+	run bad.php bad.js
+	expect TC-863-24 'PHP・JavaScript の誤りも見つける' "$RC|$(grep -c '^NG' out)" '1|2'
 
 	echo "passed: $PASSED, failed: $FAILED"
 	[ "$FAILED" -eq 0 ]

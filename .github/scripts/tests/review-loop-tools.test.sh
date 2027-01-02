@@ -69,7 +69,6 @@ AGENT_WRITE='Bash(bash ${{ runner.temp }}/ai-dev/agent-write.sh:*)'
 # Bash 以外に許すツール
 ALLOWED_OTHER='Read
 Edit(./**)
-Write(./**)
 Glob
 Grep'
 
