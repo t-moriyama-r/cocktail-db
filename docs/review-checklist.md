@@ -35,14 +35,16 @@ echo "prs=$prs" >> "$GITHUB_OUTPUT"
 
 - Claude Code を動かすジョブには、ワークフローを起こす権限(`actions: write`)を渡さない。ワークフローを呼ぶのは、Claude Code を動かさない別のジョブにする
 - `--allowedTools` の `Bash(cmd:*)` は前方一致なので、引数で絞る。PR の番号で絞るときは、番号の後ろまで書く(`gh pr comment 12:*` は `gh pr comment 123` にも効く)
+- 後ろを自由にした形(`:*`)は、オプションを足せる。`gh pr comment <番号> --body:*` でも、後ろにほかの番号・`--repo`・`--body-file=<外のファイル>` を足せる。書き込み・コミットは、先と渡せるファイルを確かめる `agent-write.sh` を通す。git のパスは `--` の後ろだけを自由にする
+- `Read`・`Grep`・`Glob` も、名前だけで渡すとどのファイルも読める。`Read(./**)` のように範囲を書く
 - `Bash(gh api:*)`・`Bash(jq:*)` のように引数を絞れないものは、環境変数(トークン)を読める・何でも書けると考えて、渡すかを決める
 
 ```yaml
 # 悪い: 番号の前方一致で、ほかの PR にもコメント・編集できる
 --allowedTools "Bash(gh pr comment ${{ env.PR }}:*),Bash(gh pr edit:*)"
 
-# 良い: 番号の後ろのオプションまで書き、使う操作だけを渡す
---allowedTools "Bash(gh pr comment ${{ env.PR }} --body:*),Bash(gh pr edit ${{ env.PR }} --add-label needs-human)"
+# 良い: ラベルは値まで書いて固定し、本文のある書き込みは agent-write.sh を通す
+--allowedTools "Bash(gh pr edit ${{ env.PR }} --add-label needs-human),Bash(bash ${{ runner.temp }}/ai-dev/agent-write.sh:*)"
 ```
 
 ## RC-03: concurrency は、ジョブの if より前に評価される
