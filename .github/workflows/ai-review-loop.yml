@@ -229,12 +229,12 @@ jobs:
         if: steps.target.outputs.skip != 'true' && steps.trust.outputs.held != 'true'
         with:
           claude_code_oauth_token: ${{ secrets[format('CLAUDE_CODE_OAUTH_TOKEN_{0}', vars.CLAUDE_ACCOUNT)] }}
-          # 起こせる人は job の if で絞ってある。これを書くと、action が push のトークンを .git/config に書かず、push のときだけ環境変数から渡す
-          allowed_bots: github-actions,github-actions[bot]
           claude_args: |
             --max-turns 60
             --allowedTools "Read(./**),Read(/${{ runner.temp }}/ai-context.json),Edit(./**),Glob(./**),Grep(./**),Bash(git status:*),Bash(git diff),Bash(git diff --stat),Bash(git diff --name-only),Bash(git diff --check),Bash(git diff --cached),Bash(git diff --cached --stat),Bash(git diff --cached --name-only),Bash(git diff HEAD),Bash(git diff -- *),Bash(git diff --cached -- *),Bash(git diff HEAD -- *),Bash(git log --oneline -30),Bash(git log --oneline -30 -- *),Bash(git log -p -5 -- *),Bash(git show HEAD),Bash(git show --stat HEAD),Bash(git show HEAD -- *),Bash(git ls-files),Bash(git ls-files -- *),Bash(git rev-parse HEAD),Bash(git add -- *),Bash(git add --chmod=+x -- *),Bash(git rm -- *),Bash(git rm -r -- *),Bash(git restore -- *),Bash(git restore --staged -- *),Bash(git merge --no-commit origin/develop),Bash(git merge --abort),Bash(git checkout --ours -- *),Bash(git checkout --theirs -- *),Bash(git push),Bash(git push origin HEAD),Bash(git push origin HEAD:${{ steps.pr.outputs.head }}),Bash(gh pr diff ${{ env.PR }}),Bash(gh pr diff ${{ env.PR }} --name-only),Bash(gh pr checks ${{ env.PR }}),Bash(gh pr edit ${{ env.PR }} --add-label needs-human),Bash(gh pr edit ${{ env.PR }} --add-label needs-local),Bash(gh pr edit ${{ env.PR }} --add-label needs-manual),Bash(gh pr edit ${{ env.PR }} --remove-label ai-in-actions),Bash(gh pr edit ${{ env.PR }} --remove-label needs-approval),Bash(bash ${{ runner.temp }}/ai-dev/agent-write.sh:*)"
             --disallowedTools "Read(./.git/**),Edit(./.git/**),Bash(git remote:*),Bash(git ls-remote:*),Bash(git config:*)"
+          # 起こせる人は job の if で絞ってある。これを書くと、action が push のトークンを .git/config に書かず、push のときだけ環境変数から渡す
+          allowed_bots: github-actions,github-actions[bot]
           prompt: |
             リポジトリ ${{ github.repository }} の PR #${{ env.PR }} で、人に次のどちらかを頼んでいた。
             - AI レビュアーの指摘についての判断(頼んだコメントに <!-- ai-dev:needs-human --> が付いている)
