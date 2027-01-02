@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "before": "41d1f08b93221531a22ab725d587a8c70cc99d5d",
+  "after": "716e7dfddb52dccc994d7b1303f473319ad90239",
+  "items": [
+    {
+      "id": "01-command",
+      "kind": "command",
+      "cases": [
+        "TC-861-03"
+      ],
+      "note": "laravel/framework の版が修正前は 13.38.0、修正後は 13.50.0 で、どちらも PHPStan が No errors になること",
+      "seed": {
+        "before": "E2eSeeder",
+        "after": "E2eSeeder"
+      },
+      "files": [
+        "01-command-before.png",
+        "01-command-after.png",
+        "01-command-compare.png"
+      ]
+    }
+  ]
+}
